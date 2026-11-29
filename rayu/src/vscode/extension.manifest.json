@@ -1,8 +1,8 @@
 {
   "//": "The VS Code extension manifest. It is NOT a package.json for this source tree \u2014 scripts/build-vscode.ts copies it into dist/vscode-stage/ AS package.json and injects `version` from rayu/package.json. It deliberately does not live inside src/ as a real package.json, because a nested package.json changes Node/Bun module resolution for everything beneath it, which would silently alter how the CLI bundle resolves src/vscode/** .",
-  "name": "rayucode",
-  "displayName": "Rayucode",
-  "description": "The Rayu AI coding agent in VS Code \u2014 the same engine, tools, MCP servers and slash commands as the Rayu CLI.",
+  "name": "rayucode-legacy",
+  "displayName": "RayuCode (Legacy)",
+  "description": "Legacy Node.js edition of the RayuCode AI coding agent for VS Code. For the new Rust engine, install RayuCode (RayuCode.rayucode).",
   "version": "0.0.0",
   "publisher": "RayuCode",
   "icon": "media/icon.png",
@@ -42,40 +42,40 @@
   "main": "./extension.js",
   "//activationEvents": "onView keeps activation lazy: the extension host does no work in windows where the panel is never opened. Once the authenticated panel mounts, it prewarms the engine while the user reads or types so the first turn can reuse it.",
   "activationEvents": [
-    "onView:rayucode.chat",
-    "onView:rayucode.contextDrop",
-    "onCommand:rayucode.newSession",
-    "onCommand:rayucode.openSettings",
-    "onWebviewPanel:rayucode.sessionChat",
-    "onWebviewPanel:rayucode.settings",
-    "onAuthenticationRequest:rayu"
+    "onView:rayucodeLegacy.chat",
+    "onView:rayucodeLegacy.contextDrop",
+    "onCommand:rayucodeLegacy.newSession",
+    "onCommand:rayucodeLegacy.openSettings",
+    "onWebviewPanel:rayucodeLegacy.sessionChat",
+    "onWebviewPanel:rayucodeLegacy.settings",
+    "onAuthenticationRequest:rayu-legacy"
   ],
-  "//capabilities": "Declared rather than left to the default (which VS Code documents as the same `false`) so the choice is explicit and cannot be flipped by accident. The engine is an agent: it executes commands, edits files, starts the workspace's MCP servers and plugins, and loads the workspace .env (which can redirect API endpoints). None of that is safe in a folder the user has not trusted, so Rayucode stays disabled in Restricted Mode.",
+  "//capabilities": "Declared rather than left to the default (which VS Code documents as the same `false`) so the choice is explicit and cannot be flipped by accident. The engine is an agent: it executes commands, edits files, starts the workspace's MCP servers and plugins, and loads the workspace .env (which can redirect API endpoints). None of that is safe in a folder the user has not trusted, so RayuCode (Legacy) stays disabled in Restricted Mode.",
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
-      "description": "Rayucode runs an AI agent that executes commands, edits files, and loads this folder's .env, MCP servers and plugins. Trust the folder to enable it."
+      "description": "RayuCode (Legacy) runs an AI agent that executes commands, edits files, and loads this folder's .env, MCP servers and plugins. Trust the folder to enable it."
     }
   },
   "contributes": {
-    "//authentication": "Rayu in VS Code's Accounts menu (host/auth/rayuAuthProvider.ts). Its sessions carry a placeholder token, never Rayu's own: any extension may ask for a provider's session.",
+    "//authentication": "Rayu (Legacy) in VS Code's Accounts menu (host/auth/rayuAuthProvider.ts). Its sessions carry a placeholder token, never Rayu's own: any extension may ask for a provider's session.",
     "authentication": [
       {
-        "id": "rayu",
-        "label": "Rayu"
+        "id": "rayu-legacy",
+        "label": "Rayu (Legacy)"
       }
     ],
-    "//configuration": "Extension options only. Rayu's own settings (models, permissions, auto-compact, …) live in Rayu's settings files and are edited from the Rayucode Settings tab, so the terminal CLI sees the same values.",
+    "//configuration": "Extension options only. Rayu's own settings (models, permissions, auto-compact, \u2026) live in Rayu's settings files and are edited from the Settings tab, so the terminal CLI sees the same values.",
     "configuration": {
-      "title": "Rayucode",
+      "title": "RayuCode (Legacy)",
       "properties": {
-        "rayucode.engine.path": {
+        "rayucodeLegacy.engine.path": {
           "type": "string",
           "default": "",
           "scope": "machine",
-          "markdownDescription": "Run this Rayu engine instead of the one bundled with Rayucode: a script (`.mjs`, `.cjs` or `.js`, run with the editor's own Node) or a compiled engine executable. Must be an absolute path. Leave empty to use the bundled engine. Takes effect after the window reloads."
+          "markdownDescription": "Run this Rayu engine instead of the one bundled with RayuCode (Legacy): a script (`.mjs`, `.cjs` or `.js`, run with the editor's own Node) or a compiled engine executable. Must be an absolute path. Leave empty to use the bundled engine. Takes effect after the window reloads."
         },
-        "rayucode.engine.maxMemoryMB": {
+        "rayucodeLegacy.engine.maxMemoryMB": {
           "type": [
             "integer",
             "null"
@@ -85,115 +85,115 @@
           "scope": "machine",
           "markdownDescription": "The most memory each Rayu engine (one per open conversation) may use, in MB. When an engine reaches it, it restarts and your next message continues the conversation. Leave empty for a limit based on this machine's RAM. For the `engine.mjs` engine this caps the JavaScript heap. Takes effect after the window reloads."
         },
-        "rayucode.contextDropView": {
+        "rayucodeLegacy.contextDropView": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Show the **Rayucode Context** pane in the Explorer. Drag files or folders onto it to add them to the active Rayucode conversation without holding Shift."
+          "markdownDescription": "Show the **RayuCode (Legacy) Context** pane in the Explorer. Drag files or folders onto it to add them to the active conversation without holding Shift."
         }
       }
     },
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "rayucode",
-          "title": "Rayucode",
+          "id": "rayucode-legacy",
+          "title": "RayuCode (Legacy)",
           "icon": "media/icon.svg"
         }
       ]
     },
     "views": {
-      "rayucode": [
+      "rayucode-legacy": [
         {
-          "id": "rayucode.chat",
+          "id": "rayucodeLegacy.chat",
           "name": "Sessions",
           "type": "webview"
         }
       ],
       "explorer": [
         {
-          "id": "rayucode.contextDrop",
-          "name": "Rayucode Context",
+          "id": "rayucodeLegacy.contextDrop",
+          "name": "RayuCode (Legacy) Context",
           "visibility": "collapsed",
-          "when": "config.rayucode.contextDropView"
+          "when": "config.rayucodeLegacy.contextDropView"
         }
       ]
     },
     "commands": [
       {
-        "command": "rayucode.newSession",
+        "command": "rayucodeLegacy.newSession",
         "title": "New Session",
-        "category": "Rayucode",
+        "category": "RayuCode (Legacy)",
         "icon": "$(add)"
       },
       {
-        "command": "rayucode.openSettings",
+        "command": "rayucodeLegacy.openSettings",
         "title": "Open Settings",
-        "category": "Rayucode",
+        "category": "RayuCode (Legacy)",
         "icon": "$(gear)"
       },
       {
-        "command": "rayucode.signIn",
+        "command": "rayucodeLegacy.signIn",
         "title": "Sign In",
-        "category": "Rayucode"
+        "category": "RayuCode (Legacy)"
       },
       {
-        "command": "rayucode.signOut",
+        "command": "rayucodeLegacy.signOut",
         "title": "Sign Out",
-        "category": "Rayucode"
+        "category": "RayuCode (Legacy)"
       },
       {
-        "command": "rayucode.feedback",
+        "command": "rayucodeLegacy.feedback",
         "title": "Send Feedback",
-        "category": "Rayucode",
+        "category": "RayuCode (Legacy)",
         "icon": "$(comment-discussion)"
       },
       {
-        "command": "rayucode.addTerminalSelection",
+        "command": "rayucodeLegacy.addTerminalSelection",
         "title": "Add Terminal Selection to Prompt",
-        "category": "Rayucode"
+        "category": "RayuCode (Legacy)"
       },
       {
-        "//": "The Explorer route. A drop CANNOT reach the chat panel from the Explorer \u2014 Rayucode contributes its own activity-bar container, so the two are never visible at the same time \u2014 which makes this the primary way to add a file from the tree, not a convenience alias for dragging.",
-        "command": "rayucode.addToContext",
-        "title": "Add to Rayu Context",
-        "category": "Rayucode",
+        "//": "The Explorer route. A drop CANNOT reach the chat panel from the Explorer \u2014 RayuCode (Legacy) contributes its own activity-bar container, so the two are never visible at the same time \u2014 which makes this the primary way to add a file from the tree, not a convenience alias for dragging.",
+        "command": "rayucodeLegacy.addToContext",
+        "title": "Add to RayuCode (Legacy) Context",
+        "category": "RayuCode (Legacy)",
         "icon": "$(add)"
       }
     ],
     "menus": {
       "view/title": [
         {
-          "command": "rayucode.newSession",
-          "when": "view == rayucode.chat",
+          "command": "rayucodeLegacy.newSession",
+          "when": "view == rayucodeLegacy.chat",
           "group": "navigation@1"
         },
         {
-          "command": "rayucode.openSettings",
-          "when": "view == rayucode.chat",
+          "command": "rayucodeLegacy.openSettings",
+          "when": "view == rayucodeLegacy.chat",
           "group": "navigation@2"
         }
       ],
       "terminal/context": [
         {
-          "command": "rayucode.addTerminalSelection",
+          "command": "rayucodeLegacy.addTerminalSelection",
           "group": "navigation"
         }
       ],
       "explorer/context": [
         {
-          "command": "rayucode.addToContext",
+          "command": "rayucodeLegacy.addToContext",
           "group": "navigation@99"
         }
       ],
       "editor/context": [
         {
-          "command": "rayucode.addToContext",
+          "command": "rayucodeLegacy.addToContext",
           "group": "navigation@99"
         }
       ],
       "editor/title/context": [
         {
-          "command": "rayucode.addToContext",
+          "command": "rayucodeLegacy.addToContext",
           "group": "navigation@99"
         }
       ]

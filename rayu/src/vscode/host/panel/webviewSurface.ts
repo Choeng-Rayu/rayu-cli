@@ -28,7 +28,7 @@ import type {
 } from '../../shared/webviewProtocol.js'
 
 /** Stable `viewType` for a per-session editor tab. Also the serializer registration key. */
-export const SESSION_PANEL_VIEW_TYPE = 'rayucode.sessionChat'
+export const SESSION_PANEL_VIEW_TYPE = 'rayucodeLegacy.sessionChat'
 
 /**
  * One place the host pushes state to: the sidebar view or one editor panel.

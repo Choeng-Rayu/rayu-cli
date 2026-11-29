@@ -274,28 +274,28 @@ describe('extension manifest', () => {
   test('the engine override is machine-scoped, so no workspace can redirect it', () => {
     // A workspace-scoped engine path would let any opened folder choose which program
     // the extension runs.
-    expect(manifest.contributes.configuration.properties['rayucode.engine.path']?.scope).toBe('machine')
-    expect(manifest.contributes.configuration.properties['rayucode.engine.maxMemoryMB']?.scope).toBe('machine')
+    expect(manifest.contributes.configuration.properties['rayucodeLegacy.engine.path']?.scope).toBe('machine')
+    expect(manifest.contributes.configuration.properties['rayucodeLegacy.engine.maxMemoryMB']?.scope).toBe('machine')
   })
 
   test('the Settings tab has a command, a gear in the sidebar title bar and a restore event', () => {
     expect(manifest.contributes.commands).toContainEqual(
-      expect.objectContaining({ command: 'rayucode.openSettings', icon: '$(gear)' }),
+      expect.objectContaining({ command: 'rayucodeLegacy.openSettings', icon: '$(gear)' }),
     )
     expect(manifest.contributes.menus['view/title']).toContainEqual({
-      command: 'rayucode.openSettings', when: 'view == rayucode.chat', group: 'navigation@2',
+      command: 'rayucodeLegacy.openSettings', when: 'view == rayucodeLegacy.chat', group: 'navigation@2',
     })
-    expect(manifest.activationEvents).toContain('onWebviewPanel:rayucode.settings')
+    expect(manifest.activationEvents).toContain('onWebviewPanel:rayucodeLegacy.settings')
   })
 
   test('contributes the Rayu authentication provider under the same id', () => {
     // The Accounts menu entry: `registerRayuAuthProvider` registers this id at runtime, so
     // the manifest and the code must agree or VS Code never asks for the session.
-    expect(manifest.contributes.authentication).toEqual([{ id: 'rayu', label: 'Rayu' }])
+    expect(manifest.contributes.authentication).toEqual([{ id: 'rayu-legacy', label: 'Rayu (Legacy)' }])
   })
 
   test('activates on the Accounts request and on the Settings command', () => {
-    expect(manifest.activationEvents).toContain('onAuthenticationRequest:rayu')
-    expect(manifest.activationEvents).toContain('onCommand:rayucode.openSettings')
+    expect(manifest.activationEvents).toContain('onAuthenticationRequest:rayu-legacy')
+    expect(manifest.activationEvents).toContain('onCommand:rayucodeLegacy.openSettings')
   })
 })

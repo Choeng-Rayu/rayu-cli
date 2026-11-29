@@ -15,7 +15,7 @@ import * as vscode from 'vscode'
 import { splitUriList } from '../../shared/contextMentions.js'
 import { urisFromUriList } from './contextPaths.js'
 
-export const CONTEXT_DROP_VIEW_ID = 'rayucode.contextDrop'
+export const CONTEXT_DROP_VIEW_ID = 'rayucodeLegacy.contextDrop'
 const URI_LIST_MIME = 'text/uri-list'
 const DROP_FAILED_MESSAGE = 'Rayucode could not read that file or folder.'
 

@@ -18,7 +18,7 @@ import type { SettingsController } from './settingsController.js'
 import { dispatchSettingsMessage } from './settingsDispatch.js'
 
 /** Stable `viewType` for the tab; also its serializer key and activation event. */
-export const SETTINGS_VIEW_TYPE = 'rayucode.settings'
+export const SETTINGS_VIEW_TYPE = 'rayucodeLegacy.settings'
 
 export class SettingsPanelHost {
   private panel: vscode.WebviewPanel | null = null
@@ -45,7 +45,7 @@ export class SettingsPanelHost {
     }
     const panel = vscode.window.createWebviewPanel(
       SETTINGS_VIEW_TYPE,
-      'Rayucode Settings',
+      'RayuCode (Legacy) Settings',
       vscode.ViewColumn.Active,
       this.webviewOptions(),
     )
@@ -88,7 +88,7 @@ export class SettingsPanelHost {
 }
 
 /** The command that opens the tab. An optional argument names the section. */
-export const OPEN_SETTINGS_COMMAND = 'rayucode.openSettings'
+export const OPEN_SETTINGS_COMMAND = 'rayucodeLegacy.openSettings'
 
 export interface SettingsPanelSetup {
   host: SettingsPanelHost

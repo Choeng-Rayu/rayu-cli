@@ -48,7 +48,7 @@ import { MessageCoalescer } from './messageCoalescer.js'
 import { renderWebviewHtml, type ChatSurface } from './webviewSurface.js'
 
 /** Matches the view id contributed in `extension.manifest.json`. */
-export const CHAT_VIEW_ID = 'rayucode.chat'
+export const CHAT_VIEW_ID = 'rayucodeLegacy.chat'
 
 export class ChatViewProvider implements vscode.WebviewViewProvider, ChatSurface {
   readonly kind = 'sidebar' as const

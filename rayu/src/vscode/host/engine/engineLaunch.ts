@@ -143,8 +143,8 @@ export function withLaunchEnv(launch: EngineLaunch, extra: EngineEnv): EngineLau
   return { ...launch, env: { ...launch.env, ...extra } }
 }
 
-/** The setting that points Rayucode at a different engine. */
-export const ENGINE_PATH_SETTING = 'rayucode.engine.path'
+/** The setting that points RayuCode (Legacy) at a different engine. */
+export const ENGINE_PATH_SETTING = 'rayucodeLegacy.engine.path'
 
 export interface ExtensionEngineInput {
   /** The extension's install directory. */
