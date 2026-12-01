@@ -41,6 +41,7 @@ import {
   getAssistantMessageFromError,
   isRayuCreditLimitError,
   isRayuHostedProviderUnavailable,
+  isRayuGatewayCapacityError,
 } from '../src/services/api/errors.ts'
 import { CannotRetryError, withRetry } from '../src/services/api/withRetry.ts'
 
@@ -950,6 +951,46 @@ describe('getAssistantMessageFromError · rayu-hosted provider unavailable (Case
     ) as APIError
     const msg = getAssistantMessageFromError(byo, 'deepseek-chat')
     expect(textOf(msg)).not.toContain('high volume')
+  })
+})
+
+// --- Gateway's own capacity (`gateway_capacity`) ---
+// Rayu's gateway overload must never read as a provider outage ("high volume")
+// or as the customer's plan limit.
+
+function gatewayCapacityError(body: object, status = 503): APIError {
+  return APIError.generate(status, body, 'gateway capacity', new Headers({ 'retry-after': '2' })) as APIError
+}
+
+describe('getAssistantMessageFromError · rayu-hosted gateway capacity', () => {
+  test('gateway_capacity renders "high demand, not charged", never provider wording', () => {
+    setActiveProvider('rayu-hosted')
+    const err = gatewayCapacityError({
+      error: {
+        type: 'gateway_capacity',
+        message: 'High demand right now. Your request was not charged; please retry shortly.',
+        reason: 'gateway_capacity',
+        rayu_source: 'gateway',
+      },
+      reason: 'gateway_capacity',
+    })
+    expect(isRayuGatewayCapacityError(err)).toBe(true)
+    expect(isRayuHostedProviderUnavailable(err)).toBe(false)
+    const text = textOf(getAssistantMessageFromError(err, 'claude-opus-5.5'))
+    expect(text).toContain('not charged')
+    expect(text.toLowerCase()).not.toContain('high volume')
+    expect(text).not.toContain('/plans')
+  })
+
+  test('an older gateway 503 with a capacity reason is recognised too', () => {
+    const err = gatewayCapacityError({ error: { type: 'api_error', message: 'busy' }, reason: 'priority_capacity' })
+    expect(isRayuGatewayCapacityError(err)).toBe(true)
+  })
+
+  test('a provider outage is NOT gateway capacity', () => {
+    expect(isRayuGatewayCapacityError(providerUnavailableError(503))).toBe(false)
+    const quota = gatewayCapacityError({ error: { type: 'api_error' }, reason: 'period_limit' }, 429)
+    expect(isRayuGatewayCapacityError(quota)).toBe(false)
   })
 })
 

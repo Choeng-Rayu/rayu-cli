@@ -552,6 +552,41 @@ export function extractUnknownErrorFormat(value: unknown): string | undefined {
 const RAYU_TRANSIENT_LIMIT_REASONS = new Set(['concurrency', 'requests'])
 
 /**
+ * Gateway 503 reasons for its OWN momentary capacity (ingress, priority slots,
+ * body/audio slots, limiter outage, global in-flight valve).
+ */
+const RAYU_GATEWAY_CAPACITY_REASONS = new Set([
+  'gateway_capacity',
+  'ingress_capacity',
+  'priority_capacity',
+  'control_capacity',
+  'body_capacity',
+  'audio_capacity',
+  'limiter_unavailable',
+])
+
+/**
+ * True when the gateway refused the request because of ITS OWN capacity
+ * (`error.type: "gateway_capacity"`, or a 503 with one of the capacity reasons),
+ * as opposed to a provider outage or the customer's plan limit. Nothing was
+ * charged and a retry shortly succeeds.
+ */
+export function isRayuGatewayCapacityError(error: unknown): boolean {
+  if (!(error instanceof APIError)) return false
+  const body = (error as { error?: unknown }).error
+  if (!body || typeof body !== 'object') return false
+  const nested = (body as { error?: unknown }).error
+  const nestedType =
+    nested && typeof nested === 'object' ? (nested as { type?: unknown }).type : undefined
+  if ((body as { type?: unknown }).type === 'gateway_capacity' || nestedType === 'gateway_capacity') {
+    return true
+  }
+  if (error.status !== 503) return false
+  const reason = rayuLimitReason(error)
+  return reason !== undefined && RAYU_GATEWAY_CAPACITY_REASONS.has(reason)
+}
+
+/**
  * The gateway's machine-readable denial reason, from the most reliable source
  * available: the X-Rayu-Limit header, then the parsed body's `reason`, then the
  * "credit limit reached: <reason>" suffix in the composed message.
@@ -949,6 +984,16 @@ export function getAssistantMessageFromError(
           content: `⚠️ ${sanitized} Please wait a moment or switch to a different model with ${switchCmd}.`,
         })
       }
+    }
+    // (b2) Rayu's OWN gateway is momentarily at capacity (`gateway_capacity`).
+    // Not a provider outage and not the customer's limit: nothing was charged and
+    // a retry shortly will succeed. Never shown as "the model is under high
+    // volume", which would blame the provider for our load.
+    if (isRayuGatewayCapacityError(error)) {
+      return createAssistantAPIErrorMessage({
+        error: 'rate_limit',
+        content: `⚠️ High demand on Rayu right now. Your request was not charged; please retry in a moment.`,
+      })
     }
     // (c) Reached Rayu but the provider/origin returned a server error (5xx).
     if (isRayuHostedProviderUnavailable(error)) {
