@@ -1605,6 +1605,48 @@ export function getAssistantMessageFromError(
         content: `🔑 Your API key doesn't have access to the model "${model}". Check your API key's model scope in your dashboard: ${dashboardUrl} — or run ${switchCmd} to switch to a model your key can access.`,
       })
     }
+    // Model-access governance denials (admin approval / pending request / policy
+    // acceptance) must preserve the gateway's exact message and request URL
+    // rather than being rewritten to "upgrade your plan".
+    const rawBody = (error as { error?: unknown }).error
+    const nestedErr =
+      rawBody && typeof rawBody === 'object' && 'error' in rawBody
+        ? (rawBody as { error?: Record<string, unknown> }).error
+        : rawBody && typeof rawBody === 'object'
+          ? (rawBody as Record<string, unknown>)
+          : undefined
+    const errCode =
+      typeof nestedErr?.rayu_code === 'string' && nestedErr.rayu_code.trim()
+        ? nestedErr.rayu_code.trim()
+        : typeof nestedErr?.code === 'string'
+          ? nestedErr.code.trim()
+          : ''
+    const isModelGovernance403 =
+      errCode === 'model_access_request_required' ||
+      errCode === 'model_access_request_pending' ||
+      errCode === 'model_policy_acceptance_required' ||
+      error.message.includes('model_access_request_required') ||
+      error.message.includes('model_access_request_pending') ||
+      error.message.includes('model_policy_acceptance_required') ||
+      error.message.includes('/dashboard/models/request/')
+    if (isModelGovernance403) {
+      const errMessage =
+        typeof nestedErr?.message === 'string' && nestedErr.message.trim()
+          ? nestedErr.message.trim()
+          : error.message
+      const reqUrl =
+        typeof nestedErr?.request_url === 'string' && nestedErr.request_url.trim()
+          ? nestedErr.request_url.trim()
+          : undefined
+      const content =
+        reqUrl && !errMessage.includes(reqUrl)
+          ? `🔒 ${errMessage} (${reqUrl})`
+          : `🔒 ${errMessage}`
+      return createAssistantAPIErrorMessage({
+        error: 'invalid_request',
+        content,
+      })
+    }
     if (onHosted || planGated) {
       const plansUrl = getRayuPlansUrl()
       const switchCmd = getIsNonInteractiveSession() ? '--model' : '/model'

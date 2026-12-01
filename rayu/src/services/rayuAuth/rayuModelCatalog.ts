@@ -30,6 +30,13 @@ export type CatalogModelEntry = {
   supportsReasoning?: boolean
   supportsImage?: boolean
   supportsTools?: boolean
+  accessMode?: 'public' | 'restricted'
+  accessStatus?: string | null
+  requiresPolicy?: boolean
+  recordPrompts?: boolean
+  policyVersion?: number | null
+  policyTitle?: string | null
+  requestUrl?: string | null
 }
 
 /**
@@ -171,5 +178,43 @@ export function hostedModelCapabilities(catalog: ReadonlyArray<CatalogModelEntry
     modelSupportsThinking: map('supportsReasoning'),
     modelSupportsImage: map('supportsImage'),
     modelSupportsTools: map('supportsTools'),
+  }
+}
+
+/**
+ * Extract per-model access governance metadata (approval status, request URL,
+ * prompt-recording flag, and policy title) from a Rayu catalog payload.
+ */
+export function hostedModelGovernance(catalog: ReadonlyArray<CatalogModelEntry>): {
+  modelAccessStatuses: Record<string, string>
+  modelRequestUrls: Record<string, string>
+  modelRecordPrompts: Record<string, boolean>
+  modelPolicyTitles: Record<string, string>
+} {
+  const modelAccessStatuses: Record<string, string> = {}
+  const modelRequestUrls: Record<string, string> = {}
+  const modelRecordPrompts: Record<string, boolean> = {}
+  const modelPolicyTitles: Record<string, string> = {}
+
+  for (const m of catalog) {
+    if (typeof m.accessStatus === 'string' && m.accessStatus.trim() && m.accessStatus !== 'allowed') {
+      modelAccessStatuses[m.code] = m.accessStatus.trim()
+    }
+    if (typeof m.requestUrl === 'string' && m.requestUrl.trim()) {
+      modelRequestUrls[m.code] = m.requestUrl.trim()
+    }
+    if (m.recordPrompts === true) {
+      modelRecordPrompts[m.code] = true
+    }
+    if (typeof m.policyTitle === 'string' && m.policyTitle.trim()) {
+      modelPolicyTitles[m.code] = m.policyTitle.trim()
+    }
+  }
+
+  return {
+    modelAccessStatuses,
+    modelRequestUrls,
+    modelRecordPrompts,
+    modelPolicyTitles,
   }
 }

@@ -70,6 +70,23 @@ export interface AllowedModel {
   supportsImage?: boolean
   /** Model accepts tool calls when declared by the catalog. */
   supportsTools?: boolean
+  /** Model access governance metadata from /me/entitlements. */
+  accessMode?: 'public' | 'restricted'
+  accessStatus?:
+    | 'allowed'
+    | 'request_required'
+    | 'request_pending'
+    | 'request_rejected'
+    | 'policy_acceptance_required'
+    | 'plan_required'
+    | 'restricted'
+    | 'denied'
+    | 'disabled'
+  requiresPolicy?: boolean
+  recordPrompts?: boolean
+  policyVersion?: number | null
+  policyTitle?: string | null
+  requestUrl?: string | null
 }
 
 export interface RayuEntitlements {

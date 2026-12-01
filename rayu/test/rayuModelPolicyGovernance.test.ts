@@ -1,0 +1,187 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'fs'
+import { join } from 'path'
+import { tmpdir } from 'os'
+import { APIError } from '@anthropic-ai/sdk'
+import { hostedModelGovernance } from '../src/services/rayuAuth/rayuModelCatalog.ts'
+import { syncRayuHostedProvider } from '../src/services/rayuAuth/rayuHostedProvider.ts'
+import { getAssistantMessageFromError } from '../src/services/api/errors.ts'
+import {
+  getAllProviderModelOptions,
+  invalidateRayuConfigCache,
+} from '../src/utils/rayuConfig.ts'
+import {
+  describeModelChoice,
+  formatLockedModelNotice,
+  isLockedModelAccessStatus,
+  resolveModelRequestUrl,
+} from '../src/components/SearchableModelPicker.tsx'
+
+let dir: string
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'rayu-policy-gov-'))
+  process.env.RAYU_CONFIG_DIR = dir
+  invalidateRayuConfigCache()
+})
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true })
+  delete process.env.RAYU_CONFIG_DIR
+  invalidateRayuConfigCache()
+})
+
+describe('rayu model access policy governance in CLI catalog & picker', () => {
+  test('hostedModelGovernance extracts locked status, request URL, recordPrompts, and policy title', () => {
+    const gov = hostedModelGovernance([
+      {
+        code: 'deepseek-v4',
+        label: 'DeepSeek V4',
+        accessStatus: 'allowed',
+      },
+      {
+        code: 'uncensored-pro',
+        label: 'Uncensored Pro',
+        accessMode: 'restricted',
+        accessStatus: 'request_required',
+        requiresPolicy: true,
+        recordPrompts: true,
+        policyVersion: 2,
+        policyTitle: 'Uncensored Model Usage Policy',
+        requestUrl: 'https://rayucode.com/dashboard/models/request/uncensored-pro',
+      },
+    ])
+
+    expect(gov.modelAccessStatuses).toEqual({
+      'uncensored-pro': 'request_required',
+    })
+    expect(gov.modelRequestUrls).toEqual({
+      'uncensored-pro': 'https://rayucode.com/dashboard/models/request/uncensored-pro',
+    })
+    expect(gov.modelRecordPrompts).toEqual({
+      'uncensored-pro': true,
+    })
+    expect(gov.modelPolicyTitles).toEqual({
+      'uncensored-pro': 'Uncensored Model Usage Policy',
+    })
+  })
+
+  test('syncRayuHostedProvider propagates governance metadata into getAllProviderModelOptions', () => {
+    syncRayuHostedProvider({
+      plan: { code: 'pro', name: 'Pro', priceCents: 2000, availability: 'active' },
+      maxDailyTurns: null,
+      features: {},
+      allowedModels: [{ code: 'deepseek-v4', label: 'DeepSeek V4', accessStatus: 'allowed' }],
+      hostedModels: [
+        { code: 'deepseek-v4', label: 'DeepSeek V4', accessStatus: 'allowed' },
+        {
+          code: 'uncensored-pro',
+          label: 'Uncensored Pro',
+          accessMode: 'restricted',
+          accessStatus: 'policy_acceptance_required',
+          requiresPolicy: true,
+          recordPrompts: true,
+          requestUrl: 'https://rayucode.com/dashboard/models/request/uncensored-pro',
+        },
+      ],
+    })
+
+    const options = getAllProviderModelOptions()
+    const allowed = options.find((o) => o.model === 'deepseek-v4')
+    const gated = options.find((o) => o.model === 'uncensored-pro')
+
+    expect(allowed?.accessStatus).toBeUndefined()
+    expect(describeModelChoice(allowed!)).toBe('rayu-hosted · DeepSeek V4')
+
+    expect(gated?.accessStatus).toBe('policy_acceptance_required')
+    expect(gated?.requestUrl).toBe('https://rayucode.com/dashboard/models/request/uncensored-pro')
+    expect(gated?.recordPrompts).toBe(true)
+    expect(describeModelChoice(gated!)).toContain('[Accept Policy]')
+    expect(describeModelChoice(gated!)).toContain('[Prompts Recorded]')
+    expect(isLockedModelAccessStatus(gated?.accessStatus)).toBe(true)
+    expect(isLockedModelAccessStatus('allowed')).toBe(false)
+
+    const notice = formatLockedModelNotice(gated!)
+    expect(notice).toContain('https://rayucode.com/dashboard/models/request/uncensored-pro')
+    expect(notice).toContain('recorded')
+  })
+
+  test('getAssistantMessageFromError preserves gateway 403 model governance messages and request URLs', () => {
+    syncRayuHostedProvider(
+      {
+        plan: { code: 'pro', name: 'Pro', priceCents: 2000, availability: 'active' },
+        maxDailyTurns: null,
+        features: {},
+        allowedModels: [{ code: 'deepseek-v4', label: 'DeepSeek V4', accessStatus: 'allowed' }],
+        hostedModels: [{ code: 'deepseek-v4', label: 'DeepSeek V4', accessStatus: 'allowed' }],
+      },
+      { activate: true },
+    )
+
+    const reqUrl = 'https://rayucode.com/dashboard/models/request/uncensored-pro'
+    const err = APIError.generate(
+      403,
+      {
+        error: {
+          type: 'permission_error',
+          code: 'model_policy_acceptance_required',
+          message: `You must accept the current usage policy before using "uncensored-pro": ${reqUrl}`,
+          request_url: reqUrl,
+        },
+      },
+      '403 policy acceptance required',
+      new Headers(),
+    )
+
+    const msg = getAssistantMessageFromError(err, 'uncensored-pro')
+    const content = Array.isArray(msg.message.content)
+      ? msg.message.content
+          .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
+          .map((b) => b.text)
+          .join('')
+      : String(msg.message.content)
+
+    expect(content).toContain(reqUrl)
+    expect(content).toContain('accept the current usage policy')
+    expect(content.toLowerCase()).not.toContain('upgrade your plan')
+
+    // Also recognizes gateway's `rayu_code` field even when URL path varies
+    const rayuCodeErr = APIError.generate(
+      403,
+      {
+        error: {
+          type: 'permission_error',
+          rayu_code: 'model_access_request_required',
+          message: 'Admin approval required.',
+          request_url: 'https://staging.rayucode.com/request/uncensored-pro',
+        },
+      },
+      '403 permission_error',
+      new Headers(),
+    )
+    const rayuCodeMsg = getAssistantMessageFromError(rayuCodeErr, 'uncensored-pro')
+    const rayuCodeContent = Array.isArray(rayuCodeMsg.message.content)
+      ? rayuCodeMsg.message.content
+          .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
+          .map((b) => b.text)
+          .join('')
+      : String(rayuCodeMsg.message.content)
+    expect(rayuCodeContent).toContain('https://staging.rayucode.com/request/uncensored-pro')
+    expect(rayuCodeContent.toLowerCase()).not.toContain('upgrade your plan')
+  })
+
+  test('resolveModelRequestUrl rejects unsafe schemes and falls back to web base URL', () => {
+    expect(
+      resolveModelRequestUrl({
+        model: 'uncensored-pro',
+        requestUrl: 'javascript:alert(1)',
+      }),
+    ).toContain('/dashboard/models/request/uncensored-pro')
+    expect(
+      resolveModelRequestUrl({
+        model: 'uncensored-pro',
+        requestUrl: 'https://custom.rayucode.com/dashboard/models/request/uncensored-pro',
+      }),
+    ).toBe('https://custom.rayucode.com/dashboard/models/request/uncensored-pro')
+  })
+})

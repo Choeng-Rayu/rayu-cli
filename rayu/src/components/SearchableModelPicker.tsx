@@ -21,8 +21,54 @@ import {
   getSettingsForSource,
   updateSettingsForSource,
 } from '../utils/settings/settings.js'
+import { openBrowser } from '../utils/browser.js'
+import { getRayuWebBaseUrl } from '../services/rayuAuth/rayuSession.js'
 
 type OnDone = (result?: string, options?: { display?: string }) => void
+
+const LOCKED_ACCESS_STATUSES = new Set([
+  'request_required',
+  'request_pending',
+  'request_rejected',
+  'policy_acceptance_required',
+])
+
+export function isLockedModelAccessStatus(status?: string): boolean {
+  return Boolean(status && LOCKED_ACCESS_STATUSES.has(status))
+}
+
+export function resolveModelRequestUrl(choice: Pick<RayuModelChoice, 'model' | 'requestUrl'>): string {
+  const raw = choice.requestUrl?.trim()
+  if (raw) {
+    try {
+      const parsed = new URL(raw)
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.toString()
+      }
+    } catch {
+      // Fall through to safe web-base fallback.
+    }
+  }
+  return `${getRayuWebBaseUrl()}/dashboard/models/request/${encodeURIComponent(choice.model)}`
+}
+
+export function formatLockedModelNotice(choice: RayuModelChoice): string {
+  const display = choice.label ? `${choice.label} (${choice.model})` : choice.model
+  const url = resolveModelRequestUrl(choice)
+  const recordNote = choice.recordPrompts
+    ? ' Note: all prompts sent to this model are recorded for compliance audit.'
+    : ''
+  switch (choice.accessStatus) {
+    case 'request_pending':
+      return `Your access request for "${display}" is pending admin review. Track status or review the policy here: ${url}${recordNote}`
+    case 'policy_acceptance_required':
+      return `You have access to "${display}", but you must accept the current usage policy before using it: ${url}${recordNote}`
+    case 'request_rejected':
+      return `Your previous access request for "${display}" was rejected. Submit a new request and accept the usage policy here: ${url}${recordNote}`
+    default:
+      return `You must request access from an administrator and accept the usage policy to use "${display}". Open the request form here: ${url}${recordNote}`
+  }
+}
 
 export function SearchableModelPicker({
   onDone,
@@ -46,6 +92,7 @@ export function SearchableModelPicker({
   const setAppState = useSetAppState()
   const [all, setAll] = React.useState(() => getAllProviderModelOptions())
   const [query, setQuery] = React.useState('')
+  const [lockedChoice, setLockedChoice] = React.useState<RayuModelChoice | null>(null)
 
   // Both Rayu catalogs are server-driven, so a model the admin added (or renamed)
   // seconds ago may not be in the config this component just read — the launch
@@ -89,6 +136,7 @@ export function SearchableModelPicker({
   // Build the search query from printable keys. Select ignores printable
   // characters (it only acts on navigation keys), so the two coexist.
   useInput((input: string, key: { [k: string]: boolean }) => {
+    if (lockedChoice) return
     if (key.backspace || key.delete) {
       setQuery(q => q.slice(0, -1))
       return
@@ -106,6 +154,10 @@ export function SearchableModelPicker({
     // Confirm with the admin's name when there is one, so the user sees the model
     // they recognise — but always alongside the id, which is what actually runs.
     const chosen = all.find(o => o.value === value)
+    if (chosen && isLockedModelAccessStatus(chosen.accessStatus)) {
+      setLockedChoice(chosen)
+      return
+    }
     const detail = [chosen?.label, providerId].filter(Boolean).join(' · ')
     // Subagent (or other) target: delegate instead of changing the main model.
     if (onSelectModel) {
@@ -122,6 +174,74 @@ export function SearchableModelPicker({
     const cur = getSettingsForSource('userSettings') ?? {}
     updateSettingsForSource('userSettings', { ...cur, model })
     onDone(`Model set to ${model}${detail ? ` (${detail})` : ''}`)
+  }
+
+  if (lockedChoice) {
+    const requestUrl = resolveModelRequestUrl(lockedChoice)
+    const notice = formatLockedModelNotice(lockedChoice)
+    const heading =
+      lockedChoice.accessStatus === 'policy_acceptance_required'
+        ? 'Usage policy acceptance required'
+        : lockedChoice.accessStatus === 'request_pending'
+          ? 'Admin access request pending'
+          : 'Admin approval required'
+    return (
+      <Box flexDirection="column" paddingLeft={1}>
+        <Text bold color="warning">
+          {heading}: {lockedChoice.label ? `${lockedChoice.label} (${lockedChoice.model})` : lockedChoice.model}
+        </Text>
+        <Box marginTop={1} flexDirection="column">
+          <Text>
+            {lockedChoice.accessStatus === 'policy_acceptance_required'
+              ? 'Admin access is active, but you must review and accept the current usage policy before using this model.'
+              : lockedChoice.accessStatus === 'request_pending'
+                ? 'Your access request has already been submitted and is awaiting administrator review.'
+                : 'You must request access from an administrator, verify your identity, and accept the usage policy before using this model.'}
+          </Text>
+          {lockedChoice.recordPrompts ? (
+            <Text color="warning">
+              Audit notice: All prompts sent to this model are recorded for compliance and safety review.
+            </Text>
+          ) : null}
+          <Text>
+            Request &amp; policy link: <Text color="brand">{requestUrl}</Text>
+          </Text>
+        </Box>
+        <Box marginTop={1}>
+          <Select
+            options={[
+              {
+                value: 'open',
+                label: 'Open request & policy form in browser',
+                description: requestUrl,
+              },
+              {
+                value: 'back',
+                label: 'Back to model list',
+                description: 'Keep your current model unchanged',
+              },
+              {
+                value: 'close',
+                label: 'Close and print link',
+                description: 'Copy or open the link from terminal output',
+              },
+            ]}
+            onChange={(action: string) => {
+              if (action === 'back') {
+                setLockedChoice(null)
+                return
+              }
+              if (action === 'open') {
+                void openBrowser(requestUrl)
+              }
+              onDone(notice, { display: 'system' })
+            }}
+            onCancel={() => setLockedChoice(null)}
+            visibleOptionCount={3}
+          />
+        </Box>
+      </Box>
+    )
   }
 
   return (
@@ -166,6 +286,16 @@ export function describeModelChoice(choice: RayuModelChoice): string {
   if (choice.label) parts.push(choice.label)
   if (choice.contextWindow && choice.contextWindow > 0) {
     parts.push(`${formatContextTokens(choice.contextWindow)} ctx`)
+  }
+  if (choice.accessStatus === 'request_required' || choice.accessStatus === 'request_rejected') {
+    parts.push('[Request Access]')
+  } else if (choice.accessStatus === 'request_pending') {
+    parts.push('[Pending Approval]')
+  } else if (choice.accessStatus === 'policy_acceptance_required') {
+    parts.push('[Accept Policy]')
+  }
+  if (choice.recordPrompts) {
+    parts.push('[Prompts Recorded]')
   }
   return parts.join(' · ')
 }

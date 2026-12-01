@@ -16,6 +16,7 @@ import {
   catalogSignature,
   hostedContextWindows,
   hostedModelDescriptions,
+  hostedModelGovernance,
   hostedModelLabels,
   hostedModelCapabilities,
   parseSubagentTiers,
@@ -70,6 +71,8 @@ export function syncRayuHostedProvider(
       // bug rather than a catalog change.
       const inCatalog = (code?: string): boolean =>
         !!code && models.includes(code)
+      const isEntitled = (code?: string): boolean =>
+        !!code && (entitled.length === 0 || entitled.some((m) => m.code === code))
       const provider: RayuProvider = {
         ...existing,
         id: RAYU_HOSTED_PROVIDER_ID,
@@ -80,9 +83,10 @@ export function syncRayuHostedProvider(
         defaultModel: inCatalog(existing?.defaultModel)
           ? existing?.defaultModel
           : preferredCode,
-        smallFastModel: inCatalog(existing?.smallFastModel)
-          ? existing?.smallFastModel
-          : preferredCode,
+        smallFastModel:
+          inCatalog(existing?.smallFastModel) && isEntitled(existing?.smallFastModel)
+            ? existing?.smallFastModel
+            : preferredCode,
         // Per-model context windows exactly as the admin configured them. This is
         // the map getRayuModelContextWindow() consults first, so the dashboard
         // value wins over the CLI's built-in guesses for hosted models — and a
@@ -96,6 +100,7 @@ export function syncRayuHostedProvider(
         // needs both the concise name and the explanatory credit/use-case text.
         modelDescriptions: hostedModelDescriptions(catalog),
         ...hostedModelCapabilities(catalog),
+        ...hostedModelGovernance(catalog),
         // Tier word -> model code for subagent spawns. Only codes in this catalog
         // survive, so a renamed/removed model falls back to the default model.
         subagentTierModels: parseSubagentTiers(ent?.subagentTiers, models),
@@ -163,7 +168,14 @@ function hostedModelSignature(): string {
       p.modelContextWindows,
       p.modelDescriptions,
     ) +
-      JSON.stringify([p.modelSupportsThinking, p.modelSupportsImage, p.modelSupportsTools])
+      JSON.stringify([
+        p.modelSupportsThinking,
+        p.modelSupportsImage,
+        p.modelSupportsTools,
+        p.modelAccessStatuses,
+        p.modelRequestUrls,
+        p.modelRecordPrompts,
+      ])
   } catch {
     return ''
   }
