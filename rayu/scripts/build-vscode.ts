@@ -413,6 +413,12 @@ function stagePackage(engine: StagedEngine): string {
   if (existsSync(resolve(ROOT, CHANGELOG))) {
     copyFileSync(resolve(ROOT, CHANGELOG), resolve(stageDir, 'CHANGELOG.md'))
   }
+  const licensePath = existsSync(resolve(ROOT, 'LICENSE'))
+    ? resolve(ROOT, 'LICENSE')
+    : resolve(ROOT, '../LICENSE')
+  if (existsSync(licensePath)) {
+    copyFileSync(licensePath, resolve(stageDir, 'LICENSE'))
+  }
 
   // Without a .vscodeignore, vsce warns and may include stray files. Everything
   // shipped is already listed above, so this only guards against future additions.
@@ -481,7 +487,11 @@ function signForMacOS(stageDir: string, target: VscodeTarget): void {
 // passes `--target`, which records the platform in the package so the Marketplace
 // serves it only to matching installs (VS Code 1.61+).
 function packageVsix(stageDir: string, target?: VscodeTarget): string {
-  const name = `rayucode-${pkg.version}${target ? `-${target.id}` : ''}.vsix`
+  const stagedManifest = JSON.parse(
+    readFileSync(resolve(stageDir, 'package.json'), 'utf8'),
+  ) as { name?: string }
+  const extName = stagedManifest.name || 'rayucode'
+  const name = `${extName}-${pkg.version}${target ? `-${target.id}` : ''}.vsix`
   const vsix = resolve(ROOT, `dist/${name}`)
   step(`package       → dist/${name}`)
 

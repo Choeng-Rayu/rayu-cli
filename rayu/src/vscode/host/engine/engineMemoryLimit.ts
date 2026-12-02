@@ -42,7 +42,7 @@ import {
 export const ENGINE_HEAP_CAP_ENV = 'RAYU_ENGINE_MAX_OLD_SPACE_MB'
 
 /** The VS Code setting for the limit, in MB. */
-export const MEMORY_LIMIT_SETTING = 'rayucode.engine.maxMemoryMB'
+export const MEMORY_LIMIT_SETTING = 'rayucodeLegacy.engine.maxMemoryMB'
 
 /**
  * Headroom over a heap-sized figure for a compiled engine's resident size: the runtime,

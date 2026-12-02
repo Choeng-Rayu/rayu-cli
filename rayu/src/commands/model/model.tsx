@@ -176,6 +176,32 @@ function SetModelAndClose({
         return;
       }
 
+      // Rayu model governance: if the requested model is currently locked
+      // (requires admin access request or web policy acceptance), refuse inline
+      // switching immediately and surface the web link.
+      try {
+        /* eslint-disable @typescript-eslint/no-require-imports */
+        const rayuCfg = require('../../utils/rayuConfig.js') as typeof import('../../utils/rayuConfig.js');
+        const picker = require('../../components/SearchableModelPicker.js') as typeof import('../../components/SearchableModelPicker.js');
+        /* eslint-enable @typescript-eslint/no-require-imports */
+        const normalized = model.trim().replace(/^rayu:/i, '');
+        const lockedChoice = rayuCfg
+          .getAllProviderModelOptions()
+          .find(
+            (opt) =>
+              (opt.model === normalized || opt.model === model.trim()) &&
+              picker.isLockedModelAccessStatus(opt.accessStatus),
+          );
+        if (lockedChoice) {
+          onDone(picker.formatLockedModelNotice(lockedChoice), {
+            display: 'system',
+          });
+          return;
+        }
+      } catch {
+        // Fall through to live validation if catalog lookup is unavailable.
+      }
+
       // Validate and set custom model
       try {
         // Don't use parseUserSpecifiedModel for non-aliases since it lowercases the input

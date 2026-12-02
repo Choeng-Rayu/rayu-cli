@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6.0
+
+### Changed
+
+- Published as standalone **RayuCode (Legacy)** (`RayuCode.rayucode-legacy`) to preserve the original self-contained Node.js v2 edition alongside the new Rust-powered **RayuCode** (`RayuCode.rayucode`) v3 extension.
+- Namespaced all commands, views, settings (`rayucodeLegacy.*`), and authentication provider (`rayu-legacy`) so `RayuCode (Legacy)` can be installed side-by-side with `RayuCode` v3 without conflicts.
+
 ## 2.4.1
 
 ### Added

@@ -185,16 +185,16 @@ import type {
 
 /** Command ids, kept in one place so the manifest and the code cannot drift. */
 const COMMANDS = {
-  newSession: 'rayucode.newSession',
-  signIn: 'rayucode.signIn',
-  signOut: 'rayucode.signOut',
-  addTerminalSelection: 'rayucode.addTerminalSelection',
-  addToContext: 'rayucode.addToContext',
-  feedback: 'rayucode.feedback',
+  newSession: 'rayucodeLegacy.newSession',
+  signIn: 'rayucodeLegacy.signIn',
+  signOut: 'rayucodeLegacy.signOut',
+  addTerminalSelection: 'rayucodeLegacy.addTerminalSelection',
+  addToContext: 'rayucodeLegacy.addToContext',
+  feedback: 'rayucodeLegacy.feedback',
 } as const
 
 /** Where the sidebar's bound conversation is remembered across a window reload. */
-const SIDEBAR_BINDING_KEY = 'rayucode.sidebarConversation'
+const SIDEBAR_BINDING_KEY = 'rayucodeLegacy.sidebarConversation'
 
 /** What a reload reads back to restore the sidebar's conversation. */
 interface PersistedSidebarBinding {
@@ -390,7 +390,7 @@ export function activate(context: vscode.ExtensionContext): void {
     post,
     engineInfo: () => engineInfoView(engineSetup, version, `${process.platform}-${process.arch}`),
     openExtensionSettings: () => {
-      void vscode.commands.executeCommand('workbench.action.openSettings', '@ext:RayuCode.rayucode')
+      void vscode.commands.executeCommand('workbench.action.openSettings', '@ext:RayuCode.rayucode-legacy')
     },
     general: {
       readShared: () => readSharedSettings(engineLaunch, engineCwd),

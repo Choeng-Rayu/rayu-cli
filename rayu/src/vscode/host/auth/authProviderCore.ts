@@ -15,8 +15,8 @@
  */
 
 /** Also the `contributes.authentication` id in the manifest. */
-export const RAYU_AUTH_PROVIDER_ID = 'rayu'
-export const RAYU_AUTH_PROVIDER_LABEL = 'Rayu'
+export const RAYU_AUTH_PROVIDER_ID = 'rayu-legacy'
+export const RAYU_AUTH_PROVIDER_LABEL = 'Rayu (Legacy)'
 
 /** Not a credential: see the header. */
 export const PLACEHOLDER_ACCESS_TOKEN = 'rayucode-account'

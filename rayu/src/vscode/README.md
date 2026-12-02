@@ -1,6 +1,10 @@
-# Rayucode
+# RayuCode (Legacy)
 
-**Rayucode** brings the full power of the **Rayu AI coding agent** into Visual Studio Code.
+> **Legacy Node.js Edition:** This package (`RayuCode.rayucode-legacy`) preserves the original self-contained Node.js v2 edition of RayuCode for VS Code. For the new Rust engine with Secondary Sidebar placement, Agents & Personas Studio, Swarm Mission Control, and real Telegram Remote, install the flagship **[RayuCode](https://marketplace.visualstudio.com/items?itemName=RayuCode.rayucode)** (`RayuCode.rayucode`) extension.
+>
+> All commands, views, and settings in `RayuCode (Legacy)` are namespaced under `rayucodeLegacy.*` so it can be installed side-by-side with `RayuCode` without conflicts.
+
+**RayuCode (Legacy)** brings the original Node.js **Rayu AI coding agent** into Visual Studio Code.
 
 Powered by the same engine, tool platform, and slash commands as the Rayu CLI, Rayucode runs as a dedicated assistant in your sidebar, allowing you to build, debug, and review code changes seamlessly inside your editor.
 
@@ -46,8 +50,8 @@ To install a platform package by hand, download the matching `.vsix` and run
 **Memory**: each conversation runs as its own engine process with a limit based on
 this machine's RAM. If an engine reaches the limit it is stopped and replaced; the
 next message continues the same conversation instead of losing it. Change the limit
-with `rayucode.engine.maxMemoryMB`, or point at a different binary with
-`rayucode.engine.path`. Both are machine-scoped, so a workspace cannot redirect them.
+with `rayucodeLegacy.engine.maxMemoryMB`, or point at a different binary with
+`rayucodeLegacy.engine.path`. Both are machine-scoped, so a workspace cannot redirect them.
 
 ---
 

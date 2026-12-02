@@ -153,6 +153,14 @@ export type RayuProvider = {
    * Rayucode can explain a model without exposing upstream routing details.
    */
   modelDescriptions?: Record<string, string>
+  /** Per-model access governance status (e.g. request_required, policy_acceptance_required). */
+  modelAccessStatuses?: Record<string, string>
+  /** Per-model request & policy acceptance URL. */
+  modelRequestUrls?: Record<string, string>
+  /** Per-model prompt audit recording flag (true when prompts are recorded). */
+  modelRecordPrompts?: Record<string, boolean>
+  /** Per-model attached policy title. */
+  modelPolicyTitles?: Record<string, string>
   /** User-listed model ids selectable via /model (openai-compatible). */
   models?: string[]
   /** Models fetched live from {baseURL}/models, cached for the /model picker. */
@@ -1653,6 +1661,10 @@ export type RayuModelChoice = {
   supportsThinking?: boolean
   supportsImage?: boolean
   supportsTools?: boolean
+  accessStatus?: string
+  requestUrl?: string
+  recordPrompts?: boolean
+  policyTitle?: string
 }
 
 /**
@@ -1698,6 +1710,10 @@ export function getAllProviderModelOptions(): RayuModelChoice[] {
       const label = p.modelLabels?.[model]
       const description = p.modelDescriptions?.[model]
       const contextWindow = p.modelContextWindows?.[model]
+      const accessStatus = p.modelAccessStatuses?.[model]
+      const requestUrl = p.modelRequestUrls?.[model]
+      const recordPrompts = p.modelRecordPrompts?.[model]
+      const policyTitle = p.modelPolicyTitles?.[model]
       out.push({
         value,
         providerId: p.id,
@@ -1708,6 +1724,10 @@ export function getAllProviderModelOptions(): RayuModelChoice[] {
         ...(label ? { label } : {}),
         ...(description ? { description } : {}),
         ...(contextWindow && contextWindow > 0 ? { contextWindow } : {}),
+        ...(accessStatus ? { accessStatus } : {}),
+        ...(requestUrl ? { requestUrl } : {}),
+        ...(recordPrompts ? { recordPrompts } : {}),
+        ...(policyTitle ? { policyTitle } : {}),
       })
     }
   }

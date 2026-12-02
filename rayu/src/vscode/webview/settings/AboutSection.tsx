@@ -13,18 +13,18 @@ export interface AboutSectionProps {
 export function engineLabel(about: EngineInfoView): string {
   if (about.runtime === 'native') {
     return about.source === 'override'
-      ? 'Custom compiled engine (rayucode.engine.path)'
-      : 'Compiled engine, bundled with Rayucode'
+      ? 'Custom compiled engine (rayucodeLegacy.engine.path)'
+      : 'Compiled engine, bundled with RayuCode (Legacy)'
   }
   return about.source === 'override'
-    ? 'Custom engine script on VS Code\'s Node (rayucode.engine.path)'
+    ? 'Custom engine script on VS Code\'s Node (rayucodeLegacy.engine.path)'
     : 'engine.mjs on VS Code\'s Node (universal package)'
 }
 
 export function ripgrepLabel(ripgrep: EngineInfoView['ripgrep']): string {
   switch (ripgrep.source) {
     case 'bundled':
-      return 'Bundled with Rayucode'
+      return 'Bundled with RayuCode (Legacy)'
     case 'vscode':
       return 'The ripgrep that ships with VS Code'
     case 'system':
@@ -35,7 +35,7 @@ export function ripgrepLabel(ripgrep: EngineInfoView['ripgrep']): string {
 export function memoryLimitLabel(limit: EngineInfoView['memoryLimit']): string {
   if (!limit) return 'No limit'
   const from = limit.source === 'setting'
-    ? 'set by rayucode.engine.maxMemoryMB'
+    ? 'set by rayucodeLegacy.engine.maxMemoryMB'
     : limit.source === 'environment'
       ? 'set by RAYU_ENGINE_MAX_OLD_SPACE_MB'
       : 'based on this machine\'s memory'

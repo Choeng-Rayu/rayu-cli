@@ -113,6 +113,38 @@ function handleValidationError(
 
     // Check error body for model-specific errors
     const errorBody = error.error as unknown
+    if (errorBody && typeof errorBody === 'object') {
+      const nested =
+        'error' in errorBody &&
+        errorBody.error &&
+        typeof errorBody.error === 'object'
+          ? (errorBody.error as Record<string, unknown>)
+          : (errorBody as Record<string, unknown>)
+      const errCode =
+        typeof nested.rayu_code === 'string' && nested.rayu_code.trim()
+          ? nested.rayu_code.trim()
+          : typeof nested.code === 'string'
+            ? nested.code.trim()
+            : ''
+      if (
+        errCode === 'model_access_request_required' ||
+        errCode === 'model_access_request_pending' ||
+        errCode === 'model_policy_acceptance_required'
+      ) {
+        const msg =
+          typeof nested.message === 'string' && nested.message.trim()
+            ? nested.message.trim()
+            : error.message
+        const reqUrl =
+          typeof nested.request_url === 'string' && nested.request_url.trim()
+            ? nested.request_url.trim()
+            : undefined
+        return {
+          valid: false,
+          error: reqUrl && !msg.includes(reqUrl) ? `${msg} (${reqUrl})` : msg,
+        }
+      }
+    }
     if (
       errorBody &&
       typeof errorBody === 'object' &&

@@ -12,14 +12,14 @@ import {
   type CreditsStatusDeps,
 } from './creditsStatus.js'
 
-export const CREDITS_STATUS_ID = 'rayucode.credits'
+export const CREDITS_STATUS_ID = 'rayucodeLegacy.credits'
 
 export function registerCreditsStatusBar(
   context: vscode.ExtensionContext,
   deps: Pick<CreditsStatusDeps, 'enabled' | 'fetch'>,
 ): CreditsStatus {
   const item = vscode.window.createStatusBarItem(CREDITS_STATUS_ID, vscode.StatusBarAlignment.Right, 100)
-  item.name = 'Rayu Credits'
+  item.name = 'Rayu (Legacy) Credits'
   item.command = { title: 'Open Rayu Account', command: OPEN_SETTINGS_COMMAND, arguments: ['account'] }
 
   const status = new CreditsStatus({
