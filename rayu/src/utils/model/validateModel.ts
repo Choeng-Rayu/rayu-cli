@@ -130,6 +130,7 @@ function handleValidationError(
         errCode === 'model_access_request_required' ||
         errCode === 'model_access_request_pending' ||
         errCode === 'model_policy_acceptance_required' ||
+        errCode === 'model_identity_verification_required' ||
         errCode === 'model_permission_required'
       ) {
         const msg =

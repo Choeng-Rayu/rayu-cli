@@ -35,6 +35,7 @@ const LOCKED_ACCESS_STATUSES = new Set([
   'request_pending',
   'request_rejected',
   'policy_acceptance_required',
+  'identity_verification_required',
   'permission_required',
   'denied',
 ])
@@ -61,20 +62,19 @@ export function resolveModelRequestUrl(choice: Pick<RayuModelChoice, 'model' | '
 export function formatLockedModelNotice(choice: RayuModelChoice): string {
   const display = choice.label ? `${choice.label} (${choice.model})` : choice.model
   const url = resolveModelRequestUrl(choice)
-  const recordNote = choice.recordPrompts
-    ? ' Note: all prompts sent to this model are recorded for compliance audit.'
-    : ''
   switch (choice.accessStatus) {
     case 'request_pending':
-      return `Your access request for "${display}" is pending RayuCode team review. Track status or review the policy here: ${url}${recordNote}`
+      return `Your access request for "${display}" is pending RayuCode team review. Track status or review the policy here: ${url}`
     case 'policy_acceptance_required':
-      return `You have permission to use "${display}", but you must accept the current usage policy before using it: ${url}${recordNote}`
+      return `You have permission to use "${display}", but you must accept the current usage policy before using it: ${url}`
+    case 'identity_verification_required':
+      return `You have an assignment for "${display}", but identity verification is required before use. Upload your ID document here: ${url}`
     case 'request_rejected':
-      return `Your previous access request for "${display}" was declined by the RayuCode team. Submit a new request and accept the usage policy here: ${url}${recordNote}`
+      return `Your previous access request for "${display}" was declined by the RayuCode team. Submit a new request and accept the usage policy here: ${url}`
     case 'denied':
-      return `Your access to "${display}" was revoked by an administrator. Contact the RayuCode team if you believe this is an error.${recordNote}`
+      return `Your access to "${display}" was revoked by an administrator. Contact the RayuCode team if you believe this is an error.`
     default:
-      return `You don't have permission to use "${display}". Please request access from the RayuCode team and accept the usage policy here: ${url}${recordNote}`
+      return `You don't have permission to use "${display}". Please request access from the RayuCode team and accept the usage policy here: ${url}`
   }
 }
 
@@ -356,15 +356,12 @@ export function SearchableModelPicker({
               ? 'You have permission to use this model, but before first use you must accept its Terms & Conditions. RayuCode provides technical access only — you are solely responsible for all prompts and outputs.'
               : lockedChoice.accessStatus === 'request_pending'
                 ? 'Your access request has already been submitted and is pending RayuCode team review.'
-                : lockedChoice.accessStatus === 'denied'
-                  ? 'Your access to this model was revoked by an administrator. Contact the RayuCode team if you believe this is in error.'
-                  : "You don't have permission to use this model. Please request access from the RayuCode team before using it."}
+                : lockedChoice.accessStatus === 'identity_verification_required'
+                  ? 'You have an assignment for this model, but identity verification is required before use.'
+                  : lockedChoice.accessStatus === 'denied'
+                    ? 'Your access to this model was revoked by an administrator. Contact the RayuCode team if you believe this is in error.'
+                    : "You don't have permission to use this model. Please request access from the RayuCode team before using it."}
           </Text>
-          {lockedChoice.recordPrompts ? (
-            <Text color="warning">
-              Audit notice: All prompts sent to this model are recorded for compliance and safety review.
-            </Text>
-          ) : null}
           {acceptError ? (
             <Text color="error">{acceptError}</Text>
           ) : null}
@@ -458,11 +455,10 @@ export function describeModelChoice(choice: RayuModelChoice): string {
     parts.push('[Pending Approval]')
   } else if (choice.accessStatus === 'policy_acceptance_required') {
     parts.push('[Accept Policy]')
+  } else if (choice.accessStatus === 'identity_verification_required') {
+    parts.push('[Verify ID]')
   } else if (choice.accessStatus === 'denied') {
     parts.push('[Revoked]')
-  }
-  if (choice.recordPrompts) {
-    parts.push('[Prompts Recorded]')
   }
   return parts.join(' · ')
 }
