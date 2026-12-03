@@ -184,4 +184,45 @@ describe('rayu model access policy governance in CLI catalog & picker', () => {
       }),
     ).toBe('https://custom.rayucode.com/dashboard/models/request/uncensored-pro')
   })
+
+  test('model_permission_required 403 tells user to request access from RayuCode team and never suggests plan upgrade', () => {
+    syncRayuHostedProvider(
+      {
+        plan: { code: 'pro', name: 'Pro', priceCents: 2000, availability: 'active' },
+        maxDailyTurns: null,
+        features: {},
+        allowedModels: [{ code: 'deepseek-v4', label: 'DeepSeek V4', accessStatus: 'allowed' }],
+        hostedModels: [{ code: 'deepseek-v4', label: 'DeepSeek V4', accessStatus: 'allowed' }],
+      },
+      { activate: true },
+    )
+
+    const permErr = APIError.generate(
+      403,
+      {
+        error: {
+          type: 'permission_error',
+          rayu_code: 'model_permission_required',
+          message:
+            'You don\'t have permission to use model "deepseek-4.1-flash-1017-special". Please request access from the RayuCode team.',
+        },
+      },
+      '403 permission_error',
+      new Headers(),
+    )
+
+    const msg = getAssistantMessageFromError(permErr, 'deepseek-4.1-flash-1017-special')
+    const content = Array.isArray(msg.message.content)
+      ? msg.message.content
+          .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
+          .map((b) => b.text)
+          .join('')
+      : String(msg.message.content)
+
+    expect(content).toContain('RayuCode team')
+    expect(content.toLowerCase()).not.toContain('upgrade')
+    expect(content.toLowerCase()).not.toContain('/plans')
+    expect(isLockedModelAccessStatus('permission_required')).toBe(true)
+    expect(isLockedModelAccessStatus('denied')).toBe(true)
+  })
 })

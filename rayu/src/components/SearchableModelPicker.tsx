@@ -22,7 +22,11 @@ import {
   updateSettingsForSource,
 } from '../utils/settings/settings.js'
 import { openBrowser } from '../utils/browser.js'
-import { getRayuWebBaseUrl } from '../services/rayuAuth/rayuSession.js'
+import {
+  getRayuApiBaseUrl,
+  getRayuWebBaseUrl,
+  getValidRayuAccessToken,
+} from '../services/rayuAuth/rayuSession.js'
 
 type OnDone = (result?: string, options?: { display?: string }) => void
 
@@ -31,6 +35,8 @@ const LOCKED_ACCESS_STATUSES = new Set([
   'request_pending',
   'request_rejected',
   'policy_acceptance_required',
+  'permission_required',
+  'denied',
 ])
 
 export function isLockedModelAccessStatus(status?: string): boolean {
@@ -60,13 +66,15 @@ export function formatLockedModelNotice(choice: RayuModelChoice): string {
     : ''
   switch (choice.accessStatus) {
     case 'request_pending':
-      return `Your access request for "${display}" is pending admin review. Track status or review the policy here: ${url}${recordNote}`
+      return `Your access request for "${display}" is pending RayuCode team review. Track status or review the policy here: ${url}${recordNote}`
     case 'policy_acceptance_required':
-      return `You have access to "${display}", but you must accept the current usage policy before using it: ${url}${recordNote}`
+      return `You have permission to use "${display}", but you must accept the current usage policy before using it: ${url}${recordNote}`
     case 'request_rejected':
-      return `Your previous access request for "${display}" was rejected. Submit a new request and accept the usage policy here: ${url}${recordNote}`
+      return `Your previous access request for "${display}" was declined by the RayuCode team. Submit a new request and accept the usage policy here: ${url}${recordNote}`
+    case 'denied':
+      return `Your access to "${display}" was revoked by an administrator. Contact the RayuCode team if you believe this is an error.${recordNote}`
     default:
-      return `You must request access from an administrator and accept the usage policy to use "${display}". Open the request form here: ${url}${recordNote}`
+      return `You don't have permission to use "${display}". Please request access from the RayuCode team and accept the usage policy here: ${url}${recordNote}`
   }
 }
 
@@ -93,6 +101,121 @@ export function SearchableModelPicker({
   const [all, setAll] = React.useState(() => getAllProviderModelOptions())
   const [query, setQuery] = React.useState('')
   const [lockedChoice, setLockedChoice] = React.useState<RayuModelChoice | null>(null)
+  const [acceptingTerms, setAcceptingTerms] = React.useState(false)
+  const [acceptError, setAcceptError] = React.useState<string | null>(null)
+
+  async function acceptPolicyInTerminal(choice: RayuModelChoice): Promise<void> {
+    setAcceptingTerms(true)
+    setAcceptError(null)
+    try {
+      const token = await getValidRayuAccessToken()
+      if (!token) {
+        setAcceptError(
+          'In-terminal acceptance requires a Rayu account login. Open the Web link below instead.',
+        )
+        return
+      }
+      const apiBase = getRayuApiBaseUrl().replace(/\/+$/, '')
+      const detailRes = await fetch(
+        `${apiBase}/me/model-access/${encodeURIComponent(choice.model)}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'x-rayu-client': 'cli',
+          },
+        },
+      )
+      if (!detailRes.ok) {
+        setAcceptError(`Could not load policy terms (HTTP ${detailRes.status}). Open Web link instead.`)
+        return
+      }
+      const detail = (await detailRes.json()) as {
+        accessStatus?: string
+        policy?: { version?: number; recordPrompts?: boolean } | null
+      }
+      if (detail.accessStatus === 'allowed') {
+        await refreshModelPickerCatalog().catch(() => {})
+        if (onSelectModel) {
+          onSelectModel(choice.providerId, choice.model)
+          onDone(`Set subagent model to ${choice.model}`)
+        } else {
+          if (choice.providerId) setActiveProviderModel(choice.providerId, choice.model)
+          setAppState(prev => ({
+            ...prev,
+            mainLoopModel: choice.model,
+            mainLoopModelForSession: null,
+          }))
+          const cur = getSettingsForSource('userSettings') ?? {}
+          updateSettingsForSource('userSettings', { ...cur, model: choice.model })
+          onDone(`Switched model to ${choice.model}`)
+        }
+        return
+      }
+      if (
+        detail.accessStatus &&
+        detail.accessStatus !== 'policy_acceptance_required'
+      ) {
+        setAcceptError(
+          `Model status is "${detail.accessStatus}". Request access from the RayuCode team or open the Web link below.`,
+        )
+        return
+      }
+      const version = detail.policy?.version
+      if (!version || !Number.isInteger(version)) {
+        setAcceptError('Active policy version unavailable. Open Web link instead.')
+        return
+      }
+      const acceptRes = await fetch(
+        `${apiBase}/me/model-access/${encodeURIComponent(choice.model)}/accept-policy`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            'x-rayu-client': 'cli',
+          },
+          body: JSON.stringify({
+            acceptedPolicyVersion: version,
+            agreeToPolicy: true,
+            acknowledgeRecording: Boolean(detail.policy?.recordPrompts ?? choice.recordPrompts),
+            source: 'in_app_acceptance',
+          }),
+        },
+      )
+      if (!acceptRes.ok) {
+        const body = (await acceptRes.json().catch(() => ({}))) as { message?: string }
+        if (acceptRes.status === 409) {
+          setAcceptError(
+            'Policy terms were updated to a newer version. Review them on the Web link or select Accept again to load the latest version.',
+          )
+          return
+        }
+        setAcceptError(
+          body.message || `Could not accept policy (HTTP ${acceptRes.status}). Open Web link instead.`,
+        )
+        return
+      }
+      await refreshModelPickerCatalog().catch(() => {})
+      if (onSelectModel) {
+        onSelectModel(choice.providerId, choice.model)
+        onDone(`Accepted usage terms and set subagent model to ${choice.model}`)
+      } else {
+        if (choice.providerId) setActiveProviderModel(choice.providerId, choice.model)
+        setAppState(prev => ({
+          ...prev,
+          mainLoopModel: choice.model,
+          mainLoopModelForSession: null,
+        }))
+        const cur = getSettingsForSource('userSettings') ?? {}
+        updateSettingsForSource('userSettings', { ...cur, model: choice.model })
+        onDone(`Accepted usage terms (v${version}) and switched model to ${choice.model}`)
+      }
+    } catch (err) {
+      setAcceptError(err instanceof Error ? err.message : 'Failed to accept usage policy.')
+    } finally {
+      setAcceptingTerms(false)
+    }
+  }
 
   // Both Rayu catalogs are server-driven, so a model the admin added (or renamed)
   // seconds ago may not be in the config this component just read — the launch
@@ -179,12 +302,49 @@ export function SearchableModelPicker({
   if (lockedChoice) {
     const requestUrl = resolveModelRequestUrl(lockedChoice)
     const notice = formatLockedModelNotice(lockedChoice)
-    const heading =
-      lockedChoice.accessStatus === 'policy_acceptance_required'
-        ? 'Usage policy acceptance required'
-        : lockedChoice.accessStatus === 'request_pending'
-          ? 'Admin access request pending'
-          : 'Admin approval required'
+    const isPolicyMode = lockedChoice.accessStatus === 'policy_acceptance_required'
+    const heading = isPolicyMode
+      ? 'First-time Terms & Conditions required'
+      : lockedChoice.accessStatus === 'request_pending'
+        ? 'Access request pending review'
+        : lockedChoice.accessStatus === 'denied'
+          ? 'Model access revoked'
+          : 'Permission required'
+    const lockedOptions = [
+      ...(isPolicyMode
+        ? [
+            {
+              value: 'accept_in_app',
+              label: acceptingTerms
+                ? 'Recording terms acceptance…'
+                : 'Accept Terms & Continue (sole user responsibility + prompt recording)',
+              description:
+                'Accept the active policy in-terminal and switch to this model immediately',
+            },
+          ]
+        : []),
+      ...(lockedChoice.accessStatus !== 'denied'
+        ? [
+            {
+              value: 'open',
+              label: isPolicyMode
+                ? 'Open policy terms page in browser'
+                : 'Request access from the RayuCode team (browser)',
+              description: requestUrl,
+            },
+          ]
+        : []),
+      {
+        value: 'back',
+        label: 'Back to model list',
+        description: 'Keep your current model unchanged',
+      },
+      {
+        value: 'close',
+        label: 'Close and print link',
+        description: 'Copy or open the link from terminal output',
+      },
+    ]
     return (
       <Box flexDirection="column" paddingLeft={1}>
         <Text bold color="warning">
@@ -192,42 +352,40 @@ export function SearchableModelPicker({
         </Text>
         <Box marginTop={1} flexDirection="column">
           <Text>
-            {lockedChoice.accessStatus === 'policy_acceptance_required'
-              ? 'Admin access is active, but you must review and accept the current usage policy before using this model.'
+            {isPolicyMode
+              ? 'You have permission to use this model, but before first use you must accept its Terms & Conditions. RayuCode provides technical access only — you are solely responsible for all prompts and outputs.'
               : lockedChoice.accessStatus === 'request_pending'
-                ? 'Your access request has already been submitted and is awaiting administrator review.'
-                : 'You must request access from an administrator, verify your identity, and accept the usage policy before using this model.'}
+                ? 'Your access request has already been submitted and is pending RayuCode team review.'
+                : lockedChoice.accessStatus === 'denied'
+                  ? 'Your access to this model was revoked by an administrator. Contact the RayuCode team if you believe this is in error.'
+                  : "You don't have permission to use this model. Please request access from the RayuCode team before using it."}
           </Text>
           {lockedChoice.recordPrompts ? (
             <Text color="warning">
               Audit notice: All prompts sent to this model are recorded for compliance and safety review.
             </Text>
           ) : null}
-          <Text>
-            Request &amp; policy link: <Text color="brand">{requestUrl}</Text>
-          </Text>
+          {acceptError ? (
+            <Text color="error">{acceptError}</Text>
+          ) : null}
+          {lockedChoice.accessStatus !== 'denied' ? (
+            <Text>
+              Request &amp; policy link: <Text color="brand">{requestUrl}</Text>
+            </Text>
+          ) : null}
         </Box>
         <Box marginTop={1}>
           <Select
-            options={[
-              {
-                value: 'open',
-                label: 'Open request & policy form in browser',
-                description: requestUrl,
-              },
-              {
-                value: 'back',
-                label: 'Back to model list',
-                description: 'Keep your current model unchanged',
-              },
-              {
-                value: 'close',
-                label: 'Close and print link',
-                description: 'Copy or open the link from terminal output',
-              },
-            ]}
+            options={lockedOptions}
             onChange={(action: string) => {
+              if (action === 'accept_in_app') {
+                if (!acceptingTerms) {
+                  void acceptPolicyInTerminal(lockedChoice)
+                }
+                return
+              }
               if (action === 'back') {
+                setAcceptError(null)
                 setLockedChoice(null)
                 return
               }
@@ -236,8 +394,11 @@ export function SearchableModelPicker({
               }
               onDone(notice, { display: 'system' })
             }}
-            onCancel={() => setLockedChoice(null)}
-            visibleOptionCount={3}
+            onCancel={() => {
+              setAcceptError(null)
+              setLockedChoice(null)
+            }}
+            visibleOptionCount={lockedOptions.length}
           />
         </Box>
       </Box>
@@ -287,12 +448,18 @@ export function describeModelChoice(choice: RayuModelChoice): string {
   if (choice.contextWindow && choice.contextWindow > 0) {
     parts.push(`${formatContextTokens(choice.contextWindow)} ctx`)
   }
-  if (choice.accessStatus === 'request_required' || choice.accessStatus === 'request_rejected') {
+  if (
+    choice.accessStatus === 'request_required' ||
+    choice.accessStatus === 'request_rejected' ||
+    choice.accessStatus === 'permission_required'
+  ) {
     parts.push('[Request Access]')
   } else if (choice.accessStatus === 'request_pending') {
     parts.push('[Pending Approval]')
   } else if (choice.accessStatus === 'policy_acceptance_required') {
     parts.push('[Accept Policy]')
+  } else if (choice.accessStatus === 'denied') {
+    parts.push('[Revoked]')
   }
   if (choice.recordPrompts) {
     parts.push('[Prompts Recorded]')
