@@ -1625,10 +1625,12 @@ export function getAssistantMessageFromError(
       errCode === 'model_access_request_required' ||
       errCode === 'model_access_request_pending' ||
       errCode === 'model_policy_acceptance_required' ||
+      errCode === 'model_identity_verification_required' ||
       errCode === 'model_permission_required' ||
       error.message.includes('model_access_request_required') ||
       error.message.includes('model_access_request_pending') ||
       error.message.includes('model_policy_acceptance_required') ||
+      error.message.includes('model_identity_verification_required') ||
       error.message.includes('model_permission_required') ||
       error.message.includes('/dashboard/models/request/') ||
       error.message.toLowerCase().includes("don't have permission to use model") ||

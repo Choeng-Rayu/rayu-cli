@@ -78,6 +78,7 @@ export interface AllowedModel {
     | 'request_pending'
     | 'request_rejected'
     | 'policy_acceptance_required'
+    | 'identity_verification_required'
     | 'plan_required'
     | 'restricted'
     | 'denied'
