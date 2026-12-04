@@ -305,19 +305,21 @@ export function SearchableModelPicker({
     const isPolicyMode = lockedChoice.accessStatus === 'policy_acceptance_required'
     const heading = isPolicyMode
       ? 'First-time Terms & Conditions required'
-      : lockedChoice.accessStatus === 'request_pending'
-        ? 'Access request pending review'
-        : lockedChoice.accessStatus === 'denied'
-          ? 'Model access revoked'
-          : 'Permission required'
+      : lockedChoice.accessStatus === 'identity_verification_required'
+        ? 'Identity verification required'
+        : lockedChoice.accessStatus === 'request_pending'
+          ? 'Access request pending review'
+          : lockedChoice.accessStatus === 'denied'
+            ? 'Model access revoked'
+            : 'Permission required'
     const lockedOptions = [
       ...(isPolicyMode
         ? [
             {
               value: 'accept_in_app',
               label: acceptingTerms
-                ? 'Recording terms acceptance…'
-                : 'Accept Terms & Continue (sole user responsibility + prompt recording)',
+                ? 'Saving terms acceptance…'
+                : 'Accept Terms & Continue',
               description:
                 'Accept the active policy in-terminal and switch to this model immediately',
             },
@@ -329,7 +331,9 @@ export function SearchableModelPicker({
               value: 'open',
               label: isPolicyMode
                 ? 'Open policy terms page in browser'
-                : 'Request access from the RayuCode team (browser)',
+                : lockedChoice.accessStatus === 'identity_verification_required'
+                  ? 'Upload ID card for verification (browser)'
+                  : 'Request access from the RayuCode team (browser)',
               description: requestUrl,
             },
           ]
