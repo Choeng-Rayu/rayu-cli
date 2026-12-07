@@ -231,7 +231,30 @@ export function readRayuSession(): RayuSessionStore | null {
   }
 }
 
+const sessionChangeListeners = new Set<() => void>()
+
+/** Subscribe to Rayu OAuth session writes/clears (login/logout/refresh). */
+export function onRayuSessionChanged(listener: () => void): () => void {
+  sessionChangeListeners.add(listener)
+  return () => {
+    sessionChangeListeners.delete(listener)
+  }
+}
+
+function notifyRayuSessionChanged(): void {
+  for (const listener of sessionChangeListeners) {
+    try {
+      listener()
+    } catch {
+      // Never break session writes due to a subscriber.
+    }
+  }
+}
+
 export function writeRayuSession(store: RayuSessionStore): void {
+  const prev = readRayuSession()
+  const identityChanged =
+    !prev?.accessToken || prev.user?.id !== store.user?.id
   const dir = getRayuAuthConfigDir()
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
   const p = sessionPath()
@@ -240,6 +263,9 @@ export function writeRayuSession(store: RayuSessionStore): void {
     chmodSync(p, 0o600)
   } catch {
     // best-effort on non-POSIX
+  }
+  if (identityChanged) {
+    notifyRayuSessionChanged()
   }
 }
 
@@ -290,10 +316,14 @@ function isRayuAccessTokenExpired(
 
 /** Forget the stored Rayu session. */
 export function clearRayuSession(): void {
+  const hadSession = existsSync(sessionPath())
   try {
     rmSync(sessionPath(), { force: true })
   } catch {
     // ignore
+  }
+  if (hadSession) {
+    notifyRayuSessionChanged()
   }
 }
 

@@ -11,6 +11,7 @@ import {
   type PopMessageTone,
   type RayuPopMessage,
 } from '../../services/rayuAuth/rayuPopMessages.js'
+import { onRayuSessionChanged } from '../../services/rayuAuth/rayuSession.js'
 
 const POLL_INTERVAL_MS = 15 * 60 * 1000
 
@@ -51,27 +52,34 @@ export function AdminPopMessageBanner({
   useEffect(() => {
     if (envDisabled) return
     let cancelled = false
+    let fetchGen = 0
 
     const poll = async () => {
+      const gen = ++fetchGen
       const fetched = await fetchActiveCliPopMessages()
-      if (cancelled || !fetched) return
+      if (cancelled || gen !== fetchGen || !fetched) return
       const seen = readSeenPopMessageIds()
       setUnseen(filterUnseenPopMessages(fetched, seen))
     }
 
     void poll()
+    const unsubscribeAuth = onRayuSessionChanged(() => {
+      void poll()
+    })
     const timer = setInterval(() => {
       void poll()
     }, POLL_INTERVAL_MS)
 
     return () => {
       cancelled = true
+      unsubscribeAuth()
       clearInterval(timer)
     }
   }, [envDisabled])
 
   const current = unseen[0] ?? null
-  const escActive = Boolean(current) && !isLoading && !suppressEsc
+  const canRender = Boolean(current) && !envDisabled && columns >= 16
+  const escActive = canRender && !isLoading && !suppressEsc
 
   useInput(
     (_char, key) => {

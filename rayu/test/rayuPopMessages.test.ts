@@ -36,6 +36,7 @@ describe('rayuPopMessages', () => {
     expect(isSafePopMessageUrl('http://evil.example')).toBe(false)
     expect(isSafePopMessageUrl('//evil.example')).toBe(false)
     expect(isSafePopMessageUrl('/\\evil.example')).toBe(false)
+    expect(isSafePopMessageUrl('https://user:pass@evil.example/docs')).toBe(false)
 
     expect(resolvePopMessageUrl('/docs', 'https://rayucode.com')).toBe(
       'https://rayucode.com/docs',

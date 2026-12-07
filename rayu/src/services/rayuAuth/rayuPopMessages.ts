@@ -62,7 +62,18 @@ export function isSafePopMessageUrl(url: string | null | undefined): boolean {
   if (/[\u0000-\u0020\u007f]/.test(candidate)) return false
   if (candidate.startsWith('//')) return false
   if (candidate.startsWith('/')) return true
-  return /^https:\/\/[^/?#]+(?:[/?#].*)?$/i.test(candidate)
+  if (!/^https:\/\/[^/?#]+(?:[/?#].*)?$/i.test(candidate)) return false
+  try {
+    const parsed = new URL(candidate)
+    return (
+      parsed.protocol === 'https:' &&
+      Boolean(parsed.hostname) &&
+      !parsed.username &&
+      !parsed.password
+    )
+  } catch {
+    return false
+  }
 }
 
 export function resolvePopMessageUrl(
