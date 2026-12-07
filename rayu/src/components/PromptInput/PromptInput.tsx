@@ -116,6 +116,7 @@ import { getShortModelName } from './PromptInputModelIndicator.js';
 import { PromptInputModeIndicator } from './PromptInputModeIndicator.js';
 import { PromptInputQueuedCommands } from './PromptInputQueuedCommands.js';
 import { PromptInputStashNotice } from './PromptInputStashNotice.js';
+import { AdminPopMessageBanner } from './AdminPopMessageBanner.js';
 import { useMaybeTruncateInput } from './useMaybeTruncateInput.js';
 import { usePromptInputPlaceholder } from './usePromptInputPlaceholder.js';
 import { useShowFastIconHint } from './useShowFastIconHint.js';
@@ -2288,6 +2289,17 @@ function PromptInput({
           <Text dimColor>Waiting for permission…</Text>
         </Box>}
       <PromptInputStashNotice hasStash={stashedPrompt !== undefined} />
+      <AdminPopMessageBanner
+        columns={columns}
+        isLoading={isLoading}
+        suppressEsc={
+          isModalOverlayActive ||
+          suggestions.length > 0 ||
+          helpOpen ||
+          Boolean(isSearchingHistory) ||
+          (isVimModeEnabled() && vimMode === 'INSERT')
+        }
+      />
       {swarmBanner ? <>
           <Text color={swarmBanner.bgColor}>
             {swarmBanner.text ? <>
