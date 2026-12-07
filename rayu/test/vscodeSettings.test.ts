@@ -701,9 +701,9 @@ describe('Settings tab layout', () => {
 describe('About section', () => {
   test('shows the engine, ripgrep and memory limit this window uses', () => {
     const html = render(initState())
-    expect(html).toContain('Compiled engine, bundled with Rayucode')
+    expect(html).toContain('Compiled engine, bundled with RayuCode (Legacy)')
     expect(html).toContain('/ext/bin/rayucode-engine')
-    expect(html).toContain('Bundled with Rayucode')
+    expect(html).toContain('Bundled with RayuCode (Legacy)')
     expect(html).toContain('2,304 MB per conversation, based on this machine&#x27;s memory')
     expect(html).toContain('Open extension settings')
     expect(html).toContain('aria-current="page"')
@@ -711,12 +711,12 @@ describe('About section', () => {
   })
 
   test('labels every engine, ripgrep and limit source', () => {
-    expect(engineLabel({ ...ABOUT, source: 'override' })).toContain('rayucode.engine.path')
+    expect(engineLabel({ ...ABOUT, source: 'override' })).toContain('rayucodeLegacy.engine.path')
     expect(engineLabel({ ...ABOUT, runtime: 'script' })).toContain('universal')
     expect(ripgrepLabel({ source: 'vscode', path: '/x' })).toContain('VS Code')
     expect(ripgrepLabel({ source: 'system', path: null })).toContain('PATH')
     expect(memoryLimitLabel(null)).toBe('No limit')
-    expect(memoryLimitLabel({ mb: 4096, source: 'setting' })).toContain('rayucode.engine.maxMemoryMB')
+    expect(memoryLimitLabel({ mb: 4096, source: 'setting' })).toContain('rayucodeLegacy.engine.maxMemoryMB')
     expect(memoryLimitLabel({ mb: 3584, source: 'environment' })).toContain('RAYU_ENGINE_MAX_OLD_SPACE_MB')
   })
 })

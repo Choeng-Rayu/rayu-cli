@@ -6,21 +6,14 @@
  *    protocol initialization, and turn completion through ChatSession.
  *  - VSIX package contents, lack of source maps, and version sync with package.json.
  */
-import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import pkg from '../package.json' with { type: 'json' }
+import { installVscodeStub } from './helpers/vscodeStub.js'
 
-mock.module('vscode', () => ({
-  window: {
-    showQuickPick: () => Promise.resolve(undefined),
-    showWarningMessage: () => Promise.resolve(undefined),
-  },
-  workspace: {
-    workspaceFolders: [],
-  },
-}))
+installVscodeStub()
 
 const { ChatSession } = await import('../src/vscode/host/panel/sessionHandle.js')
 

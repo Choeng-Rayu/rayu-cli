@@ -38,8 +38,8 @@ describe('sessionFor', () => {
 
 describe('the provider identity', () => {
   test('matches the id and label contributed in the manifest', () => {
-    expect(RAYU_AUTH_PROVIDER_ID).toBe('rayu')
-    expect(RAYU_AUTH_PROVIDER_LABEL).toBe('Rayu')
+    expect(RAYU_AUTH_PROVIDER_ID).toBe('rayu-legacy')
+    expect(RAYU_AUTH_PROVIDER_LABEL).toBe('Rayu (Legacy)')
   })
 })
 

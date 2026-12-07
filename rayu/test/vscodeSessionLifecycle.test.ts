@@ -18,11 +18,9 @@ import { afterEach, expect, mock, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { installVscodeStub } from './helpers/vscodeStub.js'
 
-mock.module('vscode', () => ({
-  window: { showQuickPick: () => Promise.resolve(undefined) },
-  workspace: { workspaceFolders: [] },
-}))
+installVscodeStub()
 
 const { ChatSession } = await import('../src/vscode/host/panel/sessionHandle.js')
 const { permissionModeById } = await import('../src/vscode/shared/permissionModes.js')
