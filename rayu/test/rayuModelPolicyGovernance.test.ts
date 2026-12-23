@@ -97,13 +97,14 @@ describe('rayu model access policy governance in CLI catalog & picker', () => {
     expect(gated?.requestUrl).toBe('https://rayucode.com/dashboard/models/request/uncensored-pro')
     expect(gated?.recordPrompts).toBe(true)
     expect(describeModelChoice(gated!)).toContain('[Accept Policy]')
-    expect(describeModelChoice(gated!)).toContain('[Prompts Recorded]')
+    expect(describeModelChoice(gated!)).not.toContain('[Prompts Recorded]')
     expect(isLockedModelAccessStatus(gated?.accessStatus)).toBe(true)
+    expect(isLockedModelAccessStatus('identity_verification_required')).toBe(true)
     expect(isLockedModelAccessStatus('allowed')).toBe(false)
 
     const notice = formatLockedModelNotice(gated!)
     expect(notice).toContain('https://rayucode.com/dashboard/models/request/uncensored-pro')
-    expect(notice).toContain('recorded')
+    expect(notice).not.toContain('recorded')
   })
 
   test('getAssistantMessageFromError preserves gateway 403 model governance messages and request URLs', () => {
