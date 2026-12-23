@@ -243,6 +243,27 @@ describe('catalog mapping', () => {
     })
   })
 
+  test('maps valid integer discountPercent and omits zero, missing, or invalid values', async () => {
+    const { parseRayuCatalog } = await catalog()
+    const out = parseRayuCatalog({
+      data: [
+        { id: 'disc-20', discountPercent: 20 },
+        { id: 'disc-100', discountPercent: 100 },
+        { id: 'disc-0', discountPercent: 0 },
+        { id: 'disc-neg', discountPercent: -10 },
+        { id: 'disc-over', discountPercent: 101 },
+        { id: 'disc-frac', discountPercent: 12.5 },
+        { id: 'disc-str', discountPercent: '25' },
+        { id: 'disc-null', discountPercent: null },
+        { id: 'disc-miss' },
+      ],
+    })
+    expect(out.modelDiscounts).toEqual({
+      'disc-20': 20,
+      'disc-100': 100,
+    })
+  })
+
   test('omits labels that add nothing, so the picker shows the id once', async () => {
     const { parseRayuCatalog } = await catalog()
     const out = parseRayuCatalog({
@@ -696,7 +717,7 @@ describe('refreshRayuApiKeyCatalog', () => {
     await connect()
     stubFetch(200, {
       object: 'list',
-      data: [{ id: 'm1', label: 'Model One', contextWindow: 65536 }],
+      data: [{ id: 'm1', label: 'Model One', contextWindow: 65536, discountPercent: 20 }],
     })
     const { refreshRayuApiKeyCatalog, loadRayuConfig } = await cfg()
     const r = await refreshRayuApiKeyCatalog()
@@ -708,6 +729,26 @@ describe('refreshRayuApiKeyCatalog', () => {
     expect(p?.fetchedModels).toEqual(['m1'])
     expect(p?.modelLabels).toEqual({ m1: 'Model One' })
     expect(p?.modelContextWindows).toEqual({ m1: 65536 })
+    expect(p?.modelDiscounts).toEqual({ m1: 20 })
+  })
+
+  test('reports a DISCOUNT change as a change, including clearing to zero', async () => {
+    await connect()
+    stubFetch(200, { data: [{ id: 'm1', label: 'Model One', discountPercent: 0 }] })
+    const { refreshRayuApiKeyCatalog } = await cfg()
+    await refreshRayuApiKeyCatalog()
+
+    stubFetch(200, { data: [{ id: 'm1', label: 'Model One', discountPercent: 25 }] })
+    expect((await refreshRayuApiKeyCatalog()).changed).toBe(true)
+
+    stubFetch(200, { data: [{ id: 'm1', label: 'Model One', discountPercent: 25 }] })
+    expect((await refreshRayuApiKeyCatalog()).changed).toBe(false)
+
+    stubFetch(200, { data: [{ id: 'm1', label: 'Model One', discountPercent: 100 }] })
+    expect((await refreshRayuApiKeyCatalog()).changed).toBe(true)
+
+    stubFetch(200, { data: [{ id: 'm1', label: 'Model One', discountPercent: 0 }] })
+    expect((await refreshRayuApiKeyCatalog()).changed).toBe(true)
   })
 
   test('reports a RENAME as a change, not just an added model', async () => {

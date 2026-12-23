@@ -16,6 +16,7 @@ import {
   catalogSignature,
   hostedContextWindows,
   hostedModelDescriptions,
+  hostedModelDiscounts,
   hostedModelGovernance,
   hostedModelLabels,
   hostedModelCapabilities,
@@ -99,6 +100,7 @@ export function syncRayuHostedProvider(
         // Customer-facing summaries stay separate from display names: the picker
         // needs both the concise name and the explanatory credit/use-case text.
         modelDescriptions: hostedModelDescriptions(catalog),
+        modelDiscounts: hostedModelDiscounts(catalog),
         ...hostedModelCapabilities(catalog),
         ...hostedModelGovernance(catalog),
         // Tier word -> model code for subagent spawns. Only codes in this catalog
@@ -167,6 +169,7 @@ function hostedModelSignature(): string {
       p.modelLabels,
       p.modelContextWindows,
       p.modelDescriptions,
+      p.modelDiscounts,
     ) +
       JSON.stringify([
         p.modelSupportsThinking,

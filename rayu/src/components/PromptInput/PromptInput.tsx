@@ -2293,7 +2293,7 @@ function PromptInput({
         columns={columns}
         isLoading={isLoading}
         suppressEsc={
-          isModalOverlayActive ||
+          Boolean(isModalOverlayActive) ||
           suggestions.length > 0 ||
           helpOpen ||
           Boolean(isSearchingHistory) ||

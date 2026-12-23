@@ -18,6 +18,7 @@
 import * as vscode from 'vscode'
 
 import { readActiveModel, type EngineModel } from './modelConfig.js'
+import { formatDiscountBadge } from '../../../services/rayuAuth/rayuModelCatalog.js'
 
 /**
  * Let the user choose a model.
@@ -44,7 +45,7 @@ export async function pickModel(
     value: m.value,
     label: m.displayName || m.value,
     description: m.value === active.model ? '$(check) current' : undefined,
-    detail: m.description || undefined,
+    detail: [m.description, formatDiscountBadge(m.discountPercent)].filter(Boolean).join(' · ') || undefined,
   }))
 
   const choice = await vscode.window.showQuickPick(items, {

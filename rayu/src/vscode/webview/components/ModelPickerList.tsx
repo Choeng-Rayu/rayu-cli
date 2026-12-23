@@ -26,6 +26,7 @@ import type {
   ModelOptionView,
 } from '../../shared/webviewProtocol.js'
 import { CheckIcon, SearchIcon } from './Icons.js'
+import { formatDiscountBadge } from '../../../services/rayuAuth/rayuModelCatalog.js'
 
 export interface ModelPickerListProps {
   catalogue: ModelCatalogueView
@@ -147,6 +148,7 @@ export function ModelPickerList({
         <ul className="rc-dropdown-list" role="listbox">
           {filtered.map((option, index) => {
             const isCurrent = option.value === current || option.model === current
+            const discountBadge = formatDiscountBadge(option.discountPercent)
             return (
               <li key={option.value} role="none">
                 <button
@@ -191,6 +193,9 @@ export function ModelPickerList({
                       ) : null}
                       {option.supportsTools !== undefined ? (
                         <span className="rc-model-tag"> · Tools: {option.supportsTools ? 'yes' : 'no'}</span>
+                      ) : null}
+                      {discountBadge ? (
+                        <span className="rc-model-tag"> · {discountBadge}</span>
                       ) : null}
                     </div>
                   ) : null}

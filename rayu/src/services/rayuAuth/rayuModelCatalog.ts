@@ -27,6 +27,8 @@ export type CatalogModelEntry = {
   description?: string | null
   /** Admin-configured context window in tokens, if any. */
   contextWindow?: number | null
+  /** Admin-configured integer discount percent (0..100). Missing or 0 means no discount. */
+  discountPercent?: number | null
   supportsReasoning?: boolean
   supportsImage?: boolean
   supportsTools?: boolean
@@ -98,9 +100,46 @@ export function hostedContextWindows(
 }
 
 /**
+ * Normalize a catalog discount percentage to an integer in `1..100`, or `0`
+ * when missing, disabled, or invalid.
+ */
+export function normalizeDiscountPercent(raw: unknown): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 && raw <= 100
+    ? raw
+    : 0
+}
+
+/**
+ * Format a Rayu discount percentage for UI display (e.g. `"20% off"`), or
+ * `undefined` when missing, zero, or invalid.
+ */
+export function formatDiscountBadge(discountPercent: unknown): string | undefined {
+  const pct = normalizeDiscountPercent(discountPercent)
+  return pct > 0 ? `${pct}% off` : undefined
+}
+
+/**
+ * Build the per-model discount-percent map from a catalog.
+ *
+ * Only active integer discounts (`1..100`) are recorded; missing, `0`, or
+ * invalid values stay absent so clients hide zero discounts and never invent one.
+ */
+export function hostedModelDiscounts(
+  catalog: ReadonlyArray<CatalogModelEntry>,
+): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const m of catalog) {
+    const pct = normalizeDiscountPercent(m.discountPercent)
+    if (pct > 0) out[m.code] = pct
+  }
+  return out
+}
+
+/**
  * A comparable summary of what the model picker would render for a catalog:
- * ids + names + windows, so a rename or a context-window change counts as a
- * change too (not just an added or removed model).
+ * ids + names + descriptions + windows + discounts, so a rename, description,
+ * context-window, or discount change counts as a change too (not just an added
+ * or removed model).
  *
  * Used to decide whether a refresh actually moved anything and the picker needs
  * to re-render.
@@ -110,9 +149,13 @@ export function catalogSignature(
   labels: Readonly<Record<string, string>> | undefined,
   windows: Readonly<Record<string, number>> | undefined,
   descriptions?: Readonly<Record<string, string>>,
+  discounts?: Readonly<Record<string, number>>,
 ): string {
   return models
-    .map(m => `${m}|${labels?.[m] ?? ''}|${descriptions?.[m] ?? ''}|${windows?.[m] ?? ''}`)
+    .map(
+      m =>
+        `${m}|${labels?.[m] ?? ''}|${descriptions?.[m] ?? ''}|${windows?.[m] ?? ''}|${discounts?.[m] ?? ''}`,
+    )
     .join(',')
 }
 

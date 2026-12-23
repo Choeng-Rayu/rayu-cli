@@ -41,6 +41,7 @@ export interface EngineModel {
   providerId?: string
   model?: string
   contextWindow?: number
+  discountPercent?: number
   supportsThinking?: boolean
   supportsImage?: boolean
   supportsTools?: boolean
@@ -111,6 +112,7 @@ export function readModelOptions(): EngineModel[] {
       description: `${o.providerId} · ${o.model}`,
       customerDescription: o.description,
       providerId: o.providerId, model: o.model, contextWindow: o.contextWindow,
+      ...(o.discountPercent ? { discountPercent: o.discountPercent } : {}),
       supportsThinking: o.supportsThinking, supportsImage: o.supportsImage, supportsTools: o.supportsTools,
     }))
     return getActiveProviderModelOptions().map(o => ({

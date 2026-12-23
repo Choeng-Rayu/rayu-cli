@@ -16,6 +16,7 @@ export function getProviderModelCatalogue() {
       providerId: choice.providerId,
       model: choice.model,
       contextWindow: choice.contextWindow,
+      ...(choice.discountPercent ? { discountPercent: choice.discountPercent } : {}),
       supportsThinking: provider?.kind === 'rayu-hosted' ? provider.modelSupportsThinking?.[choice.model] : modelSupportsThinking(choice.value),
       supportsImage: provider?.kind === 'rayu-hosted' ? provider.modelSupportsImage?.[choice.model] : image === 'unknown' ? undefined : image === 'yes',
       supportsTools: provider?.modelSupportsTools?.[choice.model],

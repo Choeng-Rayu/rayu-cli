@@ -43,6 +43,7 @@ import {
   hasRayuGatewayCredential,
 } from './rayuApiKeyAuth.js'
 import { getSecureRayuGatewayBaseUrl, readRayuSession } from './rayuSession.js'
+import { normalizeDiscountPercent } from './rayuModelCatalog.js'
 
 export type MediaType = 'image' | 'video'
 export type ImageCapability = 'generate' | 'edit'
@@ -107,6 +108,8 @@ export interface MediaModelEntry {
   defaultParams?: Record<string, unknown>
   /** Preferred pick for its (mediaType, backend) pair. */
   isDefault?: boolean
+  /** Active integer discount percentage (1..100) for Rayu-hosted entries. */
+  discountPercent?: number
 }
 
 export interface MediaCatalog {
@@ -322,6 +325,8 @@ function coerceEntry(raw: unknown): MediaModelEntry | null {
   if (o.defaultParams && typeof o.defaultParams === 'object' && !Array.isArray(o.defaultParams)) {
     entry.defaultParams = o.defaultParams as Record<string, unknown>
   }
+  const discountPercent = backend === 'rayu' ? normalizeDiscountPercent(o.discountPercent) : 0
+  if (discountPercent > 0) entry.discountPercent = discountPercent
   return entry
 }
 

@@ -85,6 +85,7 @@ export function RayuApiKeyInput({
               models,
               fetchedModels: models,
               modelLabels: catalog.ok ? catalog.modelLabels : {},
+              modelDiscounts: catalog.ok ? catalog.modelDiscounts : {},
               modelContextWindows: catalog.ok ? catalog.modelContextWindows : {},
               subagentTierModels: catalog.ok ? catalog.subagentTierModels : {},
             }

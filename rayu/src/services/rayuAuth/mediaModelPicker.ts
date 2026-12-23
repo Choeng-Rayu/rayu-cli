@@ -21,6 +21,10 @@ import {
   type MediaType,
 } from './mediaModels.js'
 import { hasRayuGatewayCredential } from './rayuApiKeyAuth.js'
+import {
+  formatDiscountBadge,
+  normalizeDiscountPercent,
+} from './rayuModelCatalog.js'
 
 /**
  * The models a picker may OFFER: Rayu-hosted only, for every media type.
@@ -79,7 +83,9 @@ function durationRangeLabel(entry: MediaModelEntry): string {
  */
 export function describeMediaModel(entry: MediaModelEntry): string {
   const named = entry.label && entry.label !== entry.id ? `${entry.label} · ` : ''
-  return `${named}${backendAndCapabilities(entry)}${durationRangeLabel(entry)}`
+  const discount =
+    entry.backend === 'rayu' ? formatDiscountBadge(entry.discountPercent) : undefined
+  return `${named}${backendAndCapabilities(entry)}${durationRangeLabel(entry)}${discount ? ` · ${discount}` : ''}`
 }
 
 /** One chooser row — structurally the editor's `ModelOptionView`. */
@@ -94,6 +100,8 @@ export interface MediaModelPickerOption {
   model: string
   /** The catalog backend (`rayu`, `vertex`, `fal`). */
   providerId: string
+  /** Active integer discount percentage (1..100) for Rayu-hosted entries. */
+  discountPercent?: number
 }
 
 /**
@@ -106,13 +114,17 @@ export function mediaModelPickerOptions(
   mediaType: MediaType,
 ): MediaModelPickerOption[] {
   const entries = hostedPickerModels(mediaModelsFor(catalog, mediaType))
-  return entries.map((m) => ({
-    value: m.id,
-    label: m.label || m.id,
-    description: `${m.id} · ${backendAndCapabilities(m)}${durationRangeLabel(m)}`,
-    model: m.id,
-    providerId: m.backend,
-  }))
+  return entries.map((m) => {
+    const discountPercent = normalizeDiscountPercent(m.discountPercent)
+    return {
+      value: m.id,
+      label: m.label || m.id,
+      description: `${m.id} · ${backendAndCapabilities(m)}${durationRangeLabel(m)}`,
+      model: m.id,
+      providerId: m.backend,
+      ...(discountPercent > 0 ? { discountPercent } : {}),
+    }
+  })
 }
 
 /**

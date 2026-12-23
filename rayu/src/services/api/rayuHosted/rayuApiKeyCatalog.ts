@@ -24,6 +24,7 @@ import { getSecureRayuGatewayBaseUrl } from '../../rayuAuth/rayuSession.js'
 import {
   hostedContextWindows,
   hostedModelDescriptions,
+  hostedModelDiscounts,
   hostedModelLabels,
   parseSubagentTiers,
   type CatalogModelEntry,
@@ -47,6 +48,7 @@ type GatewayModelItem = {
   label?: unknown
   description?: unknown
   contextWindow?: unknown
+  discountPercent?: unknown
 }
 
 /**
@@ -74,6 +76,8 @@ export type RayuCatalogResult =
       modelDescriptions: Record<string, string>
       /** Admin context windows in tokens, keyed by model id. */
       modelContextWindows: Record<string, number>
+      /** Active integer discount percentages (1..100), keyed by model id. */
+      modelDiscounts: Record<string, number>
       /** Model code behind each subagent tier word visible to this key. */
       subagentTierModels: SubagentTierModels
     }
@@ -111,6 +115,7 @@ export function parseRayuCatalog(payload: unknown): {
   modelLabels: Record<string, string>
   modelDescriptions: Record<string, string>
   modelContextWindows: Record<string, number>
+  modelDiscounts: Record<string, number>
   subagentTierModels: SubagentTierModels
 } {
   const data = (payload as { data?: unknown })?.data
@@ -127,6 +132,8 @@ export function parseRayuCatalog(payload: unknown): {
       description: typeof item.description === 'string' ? item.description : null,
       contextWindow:
         typeof item.contextWindow === 'number' ? item.contextWindow : null,
+      discountPercent:
+        typeof item.discountPercent === 'number' ? item.discountPercent : null,
     })
   }
   const models = entries.map(e => e.code)
@@ -135,6 +142,7 @@ export function parseRayuCatalog(payload: unknown): {
     modelLabels: hostedModelLabels(entries),
     modelDescriptions: hostedModelDescriptions(entries),
     modelContextWindows: hostedContextWindows(entries),
+    modelDiscounts: hostedModelDiscounts(entries),
     subagentTierModels: parseSubagentTiers(
       (payload as { subagentTiers?: unknown })?.subagentTiers,
       models,

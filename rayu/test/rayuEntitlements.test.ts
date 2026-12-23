@@ -334,4 +334,28 @@ describe('hosted model entitlement', () => {
       else process.env.RAYU_AUTH_CONFIG_DIR = savedAuthDir
     }
   })
+
+  test('accepts and preserves additive discountPercent on entitlements models', async () => {
+    const m = await import('../src/services/rayuAuth/rayuEntitlements.ts')
+    const payload = {
+      ...hostedEnt(['free-promo']),
+      allowedModels: [
+        { code: 'free-promo', label: 'Free Promo', creditMultiplier: 0, discountPercent: 100 },
+      ],
+      hostedModels: [
+        { code: 'free-promo', label: 'Free Promo', creditMultiplier: 0, discountPercent: 100 },
+        { code: 'sale-model', label: 'Sale', creditMultiplier: 0.8, discountPercent: 20 },
+        { code: 'regular', label: 'Regular', creditMultiplier: 1, discountPercent: 0 },
+        { code: 'legacy', label: 'Legacy', creditMultiplier: 1 },
+      ],
+    }
+    expect(m.isEntitlementsPayload(payload)).toBe(true)
+    m._setRayuEntitlementsForTesting(payload)
+    expect(m.getCachedEntitlements()?.hostedModels?.map((x) => x.discountPercent)).toEqual([
+      100,
+      20,
+      0,
+      undefined,
+    ])
+  })
 })
