@@ -27,6 +27,7 @@ import {
   getRayuWebBaseUrl,
   getValidRayuAccessToken,
 } from '../services/rayuAuth/rayuSession.js'
+import { formatDiscountBadge } from '../services/rayuAuth/rayuModelCatalog.js'
 
 type OnDone = (result?: string, options?: { display?: string }) => void
 
@@ -62,19 +63,22 @@ export function resolveModelRequestUrl(choice: Pick<RayuModelChoice, 'model' | '
 export function formatLockedModelNotice(choice: RayuModelChoice): string {
   const display = choice.label ? `${choice.label} (${choice.model})` : choice.model
   const url = resolveModelRequestUrl(choice)
+  const recordingNotice = choice.recordPrompts
+    ? ' Note: Prompts and outputs are recorded for this model.'
+    : ''
   switch (choice.accessStatus) {
     case 'request_pending':
-      return `Your access request for "${display}" is pending RayuCode team review. Track status or review the policy here: ${url}`
+      return `Your access request for "${display}" is pending RayuCode team review. Track status or review the policy here: ${url}${recordingNotice}`
     case 'policy_acceptance_required':
-      return `You have permission to use "${display}", but you must accept the current usage policy before using it: ${url}`
+      return `You have permission to use "${display}", but you must accept the current usage policy before using it: ${url}${recordingNotice}`
     case 'identity_verification_required':
-      return `You have an assignment for "${display}", but identity verification is required before use. Upload your ID document here: ${url}`
+      return `You have an assignment for "${display}", but identity verification is required before use. Upload your ID document here: ${url}${recordingNotice}`
     case 'request_rejected':
-      return `Your previous access request for "${display}" was declined by the RayuCode team. Submit a new request and accept the usage policy here: ${url}`
+      return `Your previous access request for "${display}" was declined by the RayuCode team. Submit a new request and accept the usage policy here: ${url}${recordingNotice}`
     case 'denied':
-      return `Your access to "${display}" was revoked by an administrator. Contact the RayuCode team if you believe this is an error.`
+      return `Your access to "${display}" was revoked by an administrator. Contact the RayuCode team if you believe this is an error.${recordingNotice}`
     default:
-      return `You don't have permission to use "${display}". Please request access from the RayuCode team and accept the usage policy here: ${url}`
+      return `You don't have permission to use "${display}". Please request access from the RayuCode team and accept the usage policy here: ${url}${recordingNotice}`
   }
 }
 
@@ -366,6 +370,11 @@ export function SearchableModelPicker({
                     ? 'Your access to this model was revoked by an administrator. Contact the RayuCode team if you believe this is in error.'
                     : "You don't have permission to use this model. Please request access from the RayuCode team before using it."}
           </Text>
+          {lockedChoice.recordPrompts ? (
+            <Text color="warning">
+              Note: Prompts and outputs are recorded for this model.
+            </Text>
+          ) : null}
           {acceptError ? (
             <Text color="error">{acceptError}</Text>
           ) : null}
@@ -449,6 +458,8 @@ export function describeModelChoice(choice: RayuModelChoice): string {
   if (choice.contextWindow && choice.contextWindow > 0) {
     parts.push(`${formatContextTokens(choice.contextWindow)} ctx`)
   }
+  const discount = formatDiscountBadge(choice.discountPercent)
+  if (discount) parts.push(discount)
   if (
     choice.accessStatus === 'request_required' ||
     choice.accessStatus === 'request_rejected' ||
@@ -463,6 +474,9 @@ export function describeModelChoice(choice: RayuModelChoice): string {
     parts.push('[Verify ID]')
   } else if (choice.accessStatus === 'denied') {
     parts.push('[Revoked]')
+  }
+  if (choice.recordPrompts) {
+    parts.push('[Prompts Recorded]')
   }
   return parts.join(' · ')
 }

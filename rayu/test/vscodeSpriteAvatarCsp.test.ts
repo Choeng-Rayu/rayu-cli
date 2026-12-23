@@ -13,38 +13,17 @@
  *
  * The one place that assembles the HTML is `renderWebviewHtml` in
  * `webviewSurface.ts`; this drives it through `ChatViewProvider.resolveWebviewView()`,
- * the real sidebar path that calls it, using a minimal mock of
- * `vscode.WebviewView`/`vscode.Uri` that implements only what that path touches, and
- * inspects the real returned HTML string.
+ * the real sidebar path that calls it, using a minimal `WebviewView` fake plus the shared
+ * `vscode.Uri` stub, and inspects the real returned HTML string.
  */
-import { describe, expect, mock, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-class FakeUri {
-  constructor(
-    public readonly fsPath: string,
-    public readonly scheme: string = 'file',
-  ) {}
-  toString(): string {
-    return this.scheme === 'file' ? `file://${this.fsPath}` : this.fsPath
-  }
-  static file(path: string): FakeUri {
-    return new FakeUri(path)
-  }
-  static joinPath(base: FakeUri, ...segments: string[]): FakeUri {
-    return new FakeUri([base.fsPath, ...segments].join('/'), base.scheme)
-  }
-}
+import { installVscodeStub, StubUri } from './helpers/vscodeStub.js'
 
-mock.module('vscode', () => ({
-  Uri: FakeUri,
-  window: {
-    showQuickPick: () => Promise.resolve(undefined),
-    showWarningMessage: () => Promise.resolve(undefined),
-  },
-  workspace: {
-    workspaceFolders: [],
-  },
-}))
+installVscodeStub()
+
+/** The extension root the CSP and sprite-URL resolution are driven with. */
+const extensionRoot = () => StubUri.file('/fake/extension/root')
 
 const { ChatViewProvider } = await import('../src/vscode/host/panel/chatViewProvider.js')
 
@@ -52,15 +31,15 @@ const { ChatViewProvider } = await import('../src/vscode/host/panel/chatViewProv
  *  enough for this test: a `vscode-webview://<authority>/<path>` URI, and a matching
  *  `cspSource` scheme+authority — the two things a real CSP check depends on agreeing. */
 function fakeWebview(): {
-  webview: { html: string; options: unknown; asWebviewUri: (u: FakeUri) => FakeUri; cspSource: string; onDidReceiveMessage: (cb: unknown) => { dispose(): void } }
+  webview: { html: string; options: unknown; asWebviewUri: (u: StubUri) => StubUri; cspSource: string; onDidReceiveMessage: (cb: unknown) => { dispose(): void } }
   onDidDispose: (cb: unknown) => void
 } {
   const webview = {
     html: '',
     options: undefined as unknown,
     cspSource: 'vscode-webview://abc123',
-    asWebviewUri: (uri: FakeUri) =>
-      new FakeUri(`vscode-webview://abc123${uri.fsPath}`, 'webview') as unknown as FakeUri,
+    asWebviewUri: (uri: StubUri) =>
+      new StubUri(`vscode-webview://abc123${uri.fsPath}`, 'webview') as unknown as StubUri,
     onDidReceiveMessage: (_cb: unknown) => ({ dispose() {} }),
   }
   return { webview, onDidDispose: (_cb: unknown) => {} }
@@ -68,7 +47,7 @@ function fakeWebview(): {
 
 describe('the sprite avatar asset survives the real CSP the panel serves', () => {
   test('render() emits an img-src that covers the injected sprite URI scheme', () => {
-    const extensionUri = FakeUri.file('/fake/extension/root')
+    const extensionUri = extensionRoot()
     const provider = new ChatViewProvider(extensionUri as never, {
       onMessage: () => {},
     })
@@ -110,7 +89,7 @@ describe('the sprite avatar asset survives the real CSP the panel serves', () =>
     // A regression guard specifically for "the sprite addition broke something already
     // working" — the nonce-gated script-src and the style-src that already carries
     // 'unsafe-inline' for the sprite var's own inline <style> tag.
-    const extensionUri = FakeUri.file('/fake/extension/root')
+    const extensionUri = extensionRoot()
     const provider = new ChatViewProvider(extensionUri as never, {
       onMessage: () => {},
     })
@@ -131,7 +110,7 @@ describe('the sprite avatar asset survives the real CSP the panel serves', () =>
   test('render() allows no remote images and a fresh unguessable nonce per load', () => {
     // A remote image is the classic prompt-injection exfiltration channel: a URL whose
     // query string carries conversation data, fetched the moment it renders.
-    const extensionUri = FakeUri.file('/fake/extension/root')
+    const extensionUri = extensionRoot()
     const provider = new ChatViewProvider(extensionUri as never, {
       onMessage: () => {},
     })
@@ -184,7 +163,7 @@ describe('ChatViewProvider delivery to the webview', () => {
   }
 
   function provider() {
-    return new ChatViewProvider(FakeUri.file('/fake/extension/root') as never, {
+    return new ChatViewProvider(extensionRoot() as never, {
       onMessage: () => {},
     })
   }
@@ -241,7 +220,7 @@ describe('the Settings tab gets the chat\'s CSP, unchanged', () => {
     html.match(/Content-Security-Policy" content="([^"]+)"/)![1]!.replace(/'nonce-[a-f0-9]+'/, "'nonce-X'")
 
   test('same policy, its own app marker, fresh nonce', () => {
-    const extensionUri = FakeUri.file('/fake/extension/root')
+    const extensionUri = extensionRoot()
     const webview = fakeWebview().webview
     const chat = renderWebviewHtml(webview as never, extensionUri as never)
     const settings = renderWebviewHtml(webview as never, extensionUri as never, { app: 'settings' })
@@ -262,7 +241,7 @@ describe('the Settings tab gets the chat\'s CSP, unchanged', () => {
 describe('the panel loads the codicon font under the same policy', () => {
   const html = renderWebviewHtml(
     fakeWebview().webview as never,
-    FakeUri.file('/fake/extension/root') as never,
+    extensionRoot() as never,
   )
 
   test('codicon.css is linked before webview.css', () => {

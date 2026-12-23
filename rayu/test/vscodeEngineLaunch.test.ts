@@ -124,7 +124,7 @@ describe('describeEngineStartFailure', () => {
 
   test('points an override at its setting', () => {
     const message = describeEngineStartFailure(nativeEngineLaunch('/opt/x', 'override'), 'spawn ENOENT')
-    expect(message).toContain('"rayucode.engine.path"')
+    expect(message).toContain('"rayucodeLegacy.engine.path"')
   })
 })
 

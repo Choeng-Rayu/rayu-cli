@@ -9,6 +9,7 @@ import { getRayuAuthConfigDir, isUnsandboxedTestConfigAccess } from './envUtils.
 import { clearContextPrepCache } from './contextPrepCache.js'
 import { CURATED_PROVIDER_MODELS } from './curatedProviderModels.js'
 import { reportBug, reportIssue, reportVulnerability } from './rayuDiagnostics.js'
+import { normalizeDiscountPercent } from '../services/rayuAuth/rayuModelCatalog.js'
 
 export type ProviderKind = 'anthropic' | 'anthropic-compatible' | 'openai-compatible' | 'bedrock' | 'azure' | 'vertex' | 'genai' | 'kiro' | 'copilot' | 'rayu-hosted' | 'custom'
 
@@ -153,6 +154,11 @@ export type RayuProvider = {
    * Rayucode can explain a model without exposing upstream routing details.
    */
   modelDescriptions?: Record<string, string>
+  /**
+   * Per-model active integer discount percentages (1..100), keyed by model id.
+   * Populated only for Rayu-hosted providers; missing/0 means no discount.
+   */
+  modelDiscounts?: Record<string, number>
   /** Per-model access governance status (e.g. request_required, policy_acceptance_required). */
   modelAccessStatuses?: Record<string, string>
   /** Per-model request & policy acceptance URL. */
@@ -1528,12 +1534,14 @@ export async function refreshRayuApiKeyCatalog(): Promise<{
     provider.modelLabels,
     provider.modelContextWindows,
     provider.modelDescriptions,
+    provider.modelDiscounts,
   )
   const after = catalogSignature(
     result.models,
     result.modelLabels,
     result.modelContextWindows,
     result.modelDescriptions,
+    result.modelDiscounts,
   )
   // Re-read inside the write so a concurrent save (e.g. the user switching model
   // in another pane) is not clobbered by a stale snapshot.
@@ -1544,6 +1552,7 @@ export async function refreshRayuApiKeyCatalog(): Promise<{
   cur.fetchedModels = result.models
   cur.modelLabels = result.modelLabels
   cur.modelDescriptions = result.modelDescriptions
+  cur.modelDiscounts = result.modelDiscounts
   cur.modelContextWindows = result.modelContextWindows
   cur.subagentTierModels = result.subagentTierModels
   // Keep the default/small model POINTING AT SOMETHING REAL, in both directions:
@@ -1658,6 +1667,8 @@ export type RayuModelChoice = {
   description?: string
   /** Admin-configured context window in tokens, when known. */
   contextWindow?: number
+  /** Active integer discount percentage (1..100) for Rayu-hosted models only. */
+  discountPercent?: number
   supportsThinking?: boolean
   supportsImage?: boolean
   supportsTools?: boolean
@@ -1710,6 +1721,10 @@ export function getAllProviderModelOptions(): RayuModelChoice[] {
       const label = p.modelLabels?.[model]
       const description = p.modelDescriptions?.[model]
       const contextWindow = p.modelContextWindows?.[model]
+      const isRayuProvider = p.id === 'rayu-hosted' || p.id === RAYU_API_PROVIDER_ID
+      const discountPercent = isRayuProvider
+        ? normalizeDiscountPercent(p.modelDiscounts?.[model])
+        : 0
       const accessStatus = p.modelAccessStatuses?.[model]
       const requestUrl = p.modelRequestUrls?.[model]
       const recordPrompts = p.modelRecordPrompts?.[model]
@@ -1724,6 +1739,7 @@ export function getAllProviderModelOptions(): RayuModelChoice[] {
         ...(label ? { label } : {}),
         ...(description ? { description } : {}),
         ...(contextWindow && contextWindow > 0 ? { contextWindow } : {}),
+        ...(discountPercent > 0 ? { discountPercent } : {}),
         ...(accessStatus ? { accessStatus } : {}),
         ...(requestUrl ? { requestUrl } : {}),
         ...(recordPrompts ? { recordPrompts } : {}),

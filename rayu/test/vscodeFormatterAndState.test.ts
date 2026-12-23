@@ -2,28 +2,11 @@
  * Test suite for VS Code formatter, state reducer, permission mode cycling,
  * review command quoting, and autocomplete navigation logic.
  */
-import { describe, expect, mock, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+import { installVscodeStub, useWorkspaceFolders } from './helpers/vscodeStub.js'
 
-// Mock vscode module before dynamic import so fileChangeReview.js can load
-mock.module('vscode', () => ({
-  window: {
-    showWarningMessage: () => Promise.resolve(undefined),
-    showTextDocument: () => Promise.resolve(undefined),
-  },
-  commands: {
-    executeCommand: () => Promise.resolve(undefined),
-  },
-  Uri: {
-    file: (f: string) => ({ fsPath: f, scheme: 'file', with: () => ({}) }),
-    joinPath: (base: { fsPath: string }, ...segments: string[]) => ({
-      fsPath: `${base.fsPath}/${segments.join('/')}`,
-      with: () => ({}),
-    }),
-  },
-  workspace: {
-    workspaceFolders: [{ uri: { fsPath: '/mock/workspace' } }],
-  },
-}))
+installVscodeStub()
+useWorkspaceFolders('/mock/workspace')
 
 const { reviewCommand } = (await import('../src/vscode/host/review/fileChangeReview.js')) as {
   reviewCommand: (action: 'keep' | 'undo', path?: string) => string

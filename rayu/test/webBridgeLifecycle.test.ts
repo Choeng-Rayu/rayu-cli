@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { scriptLaunch } from './helpers/engineLaunch.js'
+import { installVscodeStub, spies, usePanel } from './helpers/vscodeStub.js'
 
 const sockets: Array<EventEmitter & { connected: boolean; auth: unknown; disconnect: () => void; io: EventEmitter }> = []
 const io = mock((_url: string, options: { auth: unknown }) => {
@@ -27,12 +28,8 @@ const panel = {
   dispose: () => disposed(),
   onDidDispose: (callback: () => void) => { disposed = callback },
 }
-const openExternal = mock(async (_url: unknown) => true)
-const writeText = mock(async (_text: string) => undefined)
-mock.module('vscode', () => ({
-  window: { createWebviewPanel: () => panel }, ViewColumn: { Active: 1 },
-  env: { openExternal, clipboard: { writeText } }, Uri: { parse: (url: string) => url },
-}))
+installVscodeStub()
+usePanel(panel)
 
 const { WebBridgeClient } = await import('../src/webBridge/client/client.js')
 const { beginGuestPairing, guestPairingStatus, getWebBridgeToken, stopGuestPairing } = await import('../src/webBridge/guestPairing.js')
@@ -62,8 +59,8 @@ afterEach(() => {
   globalThis.fetch = savedFetch
   sockets.length = 0
   io.mockClear()
-  openExternal.mockClear()
-  writeText.mockClear()
+  spies.openExternal = mock(async () => true)
+  spies.writeText = mock(async () => undefined)
   panel.webview.postMessage.mockClear()
   if (directory) rmSync(directory, { recursive: true, force: true })
   directory = undefined
@@ -210,9 +207,11 @@ describe('native VS Code pairing panel', () => {
     expect(nonce).toBeDefined()
     expect(panel.webview.html).toContain(`<script nonce="${nonce}">`)
     received({ type: 'copy', url: 'https://attacker.example' })
-    expect(writeText).toHaveBeenCalledWith(pairing.url)
+    expect(spies.writeText).toHaveBeenCalledWith(pairing.url)
     received({ type: 'open', url: 'https://attacker.example' })
-    expect(openExternal).toHaveBeenCalledWith(pairing.url)
+    // `env.openExternal` takes a `Uri`, so compare its string form: the pairing panel
+    // parses the fixed destination before handing it over.
+    expect(String((spies.openExternal as ReturnType<typeof mock>).mock.calls[0]![0])).toBe(pairing.url)
     received({ type: 'close' })
     expect(guestPairingStatus()).toBeNull()
   })
@@ -228,7 +227,7 @@ describe('native VS Code pairing panel', () => {
     received({ type: 'ready' })
     expect(panel.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ waiting: false, approved: true }))
     received({ type: 'open' })
-    expect(openExternal.mock.calls[0]![0]).not.toContain('pair=')
+    expect(String((spies.openExternal as ReturnType<typeof mock>).mock.calls[0]![0])).not.toContain('pair=')
     received({ type: 'close' })
     expect(guestPairingStatus()?.status).toBe('connected')
   })

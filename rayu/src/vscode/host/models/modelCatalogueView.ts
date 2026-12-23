@@ -17,6 +17,7 @@ export function modelOptionView(model: EngineModel): ModelOptionView {
     providerId: model.providerId,
     model: model.model,
     contextWindow: model.contextWindow,
+    ...(model.discountPercent ? { discountPercent: model.discountPercent } : {}),
     supportsThinking: model.supportsThinking,
     supportsImage: model.supportsImage,
     supportsTools: model.supportsTools,

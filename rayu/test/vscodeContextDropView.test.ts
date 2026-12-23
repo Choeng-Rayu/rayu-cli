@@ -4,14 +4,15 @@
  * `handleContextDrop` and `splitUriList` are pure, so they are tested directly. The
  * TreeView itself needs a live workbench drag and cannot be exercised headless.
  */
-import { describe, expect, mock, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { splitUriList } from '../src/vscode/shared/contextMentions.js'
+import { installVscodeStub } from './helpers/vscodeStub.js'
 
 // `dropTargetView.ts` imports `vscode` at module scope; the real module only loads inside an
-// extension host, and nothing here touches it. The import is dynamic and comes AFTER the mock
-// because static imports are hoisted above `mock.module`.
-mock.module('vscode', () => ({}))
+// extension host, and nothing here touches it. The stub goes in first, and the import below
+// is dynamic because a static one would be hoisted above this registration.
+installVscodeStub()
 const { handleContextDrop } = (await import(
   '../src/vscode/host/panel/dropTargetView.js'
 )) as typeof import('../src/vscode/host/panel/dropTargetView.js')

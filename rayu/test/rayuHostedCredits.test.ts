@@ -485,6 +485,53 @@ describe('syncRayuHostedProvider', () => {
     expect(describeModelChoice(bare!)).toBe('rayu-hosted')
   })
 
+  test('shows active discounts on Rayu models, hides zero/missing, and never leaks to BYOK', () => {
+    const cfg = loadRayuConfig()
+    cfg.providers.push({
+      id: 'my-byok',
+      kind: 'openai-compatible',
+      baseURL: 'https://api.example.com/v1',
+      models: ['gpt-x'],
+      defaultModel: 'gpt-x',
+      // Even if hand-edited onto a BYOK provider, discounts must stay suppressed.
+      modelDiscounts: { 'gpt-x': 50 },
+    })
+    saveRayuConfig(cfg)
+
+    syncRayuHostedProvider(
+      {
+        plan: { code: 'pro', name: 'Pro', priceCents: 1000, availability: 'active' },
+        maxDailyTurns: null,
+        features: {},
+        allowedModels: [
+          { code: 'sale-20', label: 'Sale 20', creditMultiplier: 0.8, discountPercent: 20 },
+          { code: 'free-100', label: 'Free 100', creditMultiplier: 0, discountPercent: 100 },
+          { code: 'zero', label: 'Zero', creditMultiplier: 1, discountPercent: 0 },
+          { code: 'missing', label: 'Missing', creditMultiplier: 1 },
+        ],
+      },
+      { activate: true },
+    )
+
+    const options = getAllProviderModelOptions()
+    const sale = options.find((o) => o.model === 'sale-20')!
+    const free = options.find((o) => o.model === 'free-100')!
+    const zero = options.find((o) => o.model === 'zero')!
+    const missing = options.find((o) => o.model === 'missing')!
+    const byok = options.find((o) => o.providerId === 'my-byok')!
+
+    expect(sale.discountPercent).toBe(20)
+    expect(describeModelChoice(sale)).toBe('rayu-hosted · Sale 20 · 20% off')
+    expect(free.discountPercent).toBe(100)
+    expect(describeModelChoice(free)).toBe('rayu-hosted · Free 100 · 100% off')
+    expect(zero.discountPercent).toBeUndefined()
+    expect(describeModelChoice(zero)).toBe('rayu-hosted · Zero')
+    expect(missing.discountPercent).toBeUndefined()
+    expect(describeModelChoice(missing)).toBe('rayu-hosted · Missing')
+    expect(byok.discountPercent).toBeUndefined()
+    expect(describeModelChoice(byok)).not.toContain('% off')
+  })
+
   // The upstream provider (which reseller serves a model) is an internal
   // commercial detail. The CLI shows one provider for every hosted model —
   // "rayu-hosted" — so nothing from the payload's `provider` field may reach the

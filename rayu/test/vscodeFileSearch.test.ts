@@ -34,18 +34,11 @@
  * what the decided glob ACTUALLY matches, so this test suite proves the real bug is
  * fixed, not just that a plausible-looking pattern is produced.
  */
-import { describe, expect, mock, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import minimatch from 'minimatch'
+import { installVscodeStub } from './helpers/vscodeStub.js'
 
-mock.module('vscode', () => ({
-  window: {
-    showQuickPick: () => Promise.resolve(undefined),
-    showWarningMessage: () => Promise.resolve(undefined),
-  },
-  workspace: {
-    workspaceFolders: [],
-  },
-}))
+installVscodeStub()
 
 const { buildFileSearchGlob, buildFileSearchResults } = await import('../src/vscode/host/extension.js')
 

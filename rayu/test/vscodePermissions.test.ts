@@ -7,18 +7,11 @@
  *  - Double-answer is strictly refused.
  *  - A mistimed interrupt still re-enables the composer without hanging.
  */
-import { describe, expect, mock, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-mock.module('vscode', () => ({
-  window: {
-    showQuickPick: () => Promise.resolve(undefined),
-    showWarningMessage: () => Promise.resolve(undefined),
-  },
-  workspace: {
-    workspaceFolders: [],
-  },
-}))
+installVscodeStub()
 
+import { installVscodeStub } from './helpers/vscodeStub.js'
 import { PermissionRouter } from '../src/vscode/host/panel/permissionRouter.js'
 import { ControlClient } from '../src/vscode/host/engine/controlClient.js'
 import { outputSchema } from '../src/utils/permissions/PermissionPromptToolResultSchema.js'

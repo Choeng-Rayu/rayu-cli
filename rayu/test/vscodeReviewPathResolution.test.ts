@@ -24,55 +24,21 @@
  * `vscode` is mocked because these are pure resolution decisions; the real module
  * cannot load outside an extension host.
  */
-import { describe, expect, mock, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-/** Joins path segments onto a base, mirroring `vscode.Uri.joinPath`. */
-function fakeJoinPath(base: { fsPath: string }, ...segments: string[]) {
-  const joined = [base.fsPath.replace(/\/+$/, ''), ...segments].join('/')
-  return { fsPath: joined, scheme: 'file', path: joined, toString: () => `file://${joined}` }
-}
+import {
+  commandCalls,
+  installVscodeStub,
+  openCalls,
+  useWorkspaceFolders,
+} from './helpers/vscodeStub.js'
 
 const WORKSPACE = '/mock/workspace'
 
-/** `vscode.ViewColumn` values the opening paths use. */
-const ViewColumn = { Active: -1, Beside: -2 }
-
-/** Opening calls made by `openReviewDiff`, reset by the tests that assert on them. */
-const commandCalls: Array<{ command: string; args: unknown[] }> = []
-const openCalls: Array<{
-  uri: unknown
-  options: { viewColumn?: number; preview?: boolean } | undefined
-}> = []
-
-mock.module('vscode', () => ({
-  ViewColumn,
-  window: {
-    showWarningMessage: () => Promise.resolve(undefined),
-    showTextDocument: (uri: unknown, options?: { viewColumn?: number; preview?: boolean }) => {
-      openCalls.push({ uri, options })
-      return Promise.resolve(undefined)
-    },
-  },
-  commands: {
-    executeCommand: (command: string, ...args: unknown[]) => {
-      commandCalls.push({ command, args })
-      return Promise.resolve(undefined)
-    },
-  },
-  EventEmitter: class {
-    event = () => ({ dispose() {} })
-    fire() {}
-    dispose() {}
-  },
-  Uri: {
-    file: (f: string) => ({ fsPath: f, scheme: 'file', path: f, with: () => ({}), toString: () => `file://${f}` }),
-    joinPath: fakeJoinPath,
-    parse: (s: string) => ({ fsPath: s, scheme: 'file', path: s, toString: () => s }),
-  },
-  workspace: { workspaceFolders: [{ uri: { fsPath: WORKSPACE } }] },
-}))
+installVscodeStub()
+useWorkspaceFolders(WORKSPACE)
 
 const { resolveReviewPath, resolveReviewFileUri, openReviewDiff, ReviewStore } = (await import(
   '../src/vscode/host/review/fileChangeReview.js'
@@ -189,7 +155,7 @@ describe('the review card\'s Diff button keeps the chat tab open', () => {
     const [call] = commandCalls
     expect(call!.command).toBe('vscode.diff')
     const options = call!.args[3] as { viewColumn?: number; preview?: boolean }
-    expect(options.viewColumn).toBe(ViewColumn.Beside)
+    expect(options.viewColumn).toBe(-2)
     expect(options.preview).toBe(false)
   })
 
@@ -199,6 +165,6 @@ describe('the review card\'s Diff button keeps the chat tab open', () => {
     await openReviewDiff(store, 'panel-1', 'src/missing.ts')
 
     expect(openCalls).toHaveLength(1)
-    expect(openCalls[0]!.options).toEqual({ viewColumn: ViewColumn.Beside, preview: false })
+    expect(openCalls[0]!.options).toEqual({ viewColumn: -2, preview: false })
   })
 })

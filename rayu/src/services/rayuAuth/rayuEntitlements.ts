@@ -64,6 +64,8 @@ export interface AllowedModel {
    * effect on the next entitlements refresh, with no CLI release.
    */
   contextWindow?: number | null
+  /** Integer discount percentage (0..100) already reflected in effective prices/multipliers. */
+  discountPercent?: number | null
   /** Model accepts a thinking/reasoning parameter (admin-declared). */
   supportsReasoning?: boolean
   /** Model accepts image content blocks (admin-declared). */

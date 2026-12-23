@@ -868,4 +868,62 @@ describe('offline fallback (no gateway)', () => {
       expect(s?.family).toBe(m.family)
     }
   })
+
+  test('preserves valid integer discountPercent on rayu rows only', () => {
+    const parsed = parseMediaModels({
+      object: 'list',
+      data: [
+        {
+          id: 'rayu-img-sale',
+          label: 'Sale Image',
+          mediaType: 'image',
+          capabilities: ['generate'],
+          backend: 'rayu',
+          family: 'openai_images',
+          discountPercent: 20,
+        },
+        {
+          id: 'rayu-vid-free',
+          label: 'Free Video',
+          mediaType: 'video',
+          capabilities: ['text2video'],
+          backend: 'rayu',
+          family: 'dashscope_video',
+          discountPercent: 100,
+        },
+        {
+          id: 'rayu-img-zero',
+          label: 'Zero Image',
+          mediaType: 'image',
+          capabilities: ['generate'],
+          backend: 'rayu',
+          family: 'openai_images',
+          discountPercent: 0,
+        },
+        {
+          id: 'rayu-img-bad',
+          label: 'Bad Image',
+          mediaType: 'image',
+          capabilities: ['generate'],
+          backend: 'rayu',
+          family: 'openai_images',
+          discountPercent: 150,
+        },
+        {
+          id: 'vertex-byok',
+          label: 'BYOK Imagen',
+          mediaType: 'image',
+          capabilities: ['generate'],
+          backend: 'vertex',
+          family: 'imagen',
+          discountPercent: 40,
+        },
+      ],
+    })
+    expect(parsed.image.find((m) => m.id === 'rayu-img-sale')?.discountPercent).toBe(20)
+    expect(parsed.video.find((m) => m.id === 'rayu-vid-free')?.discountPercent).toBe(100)
+    expect(parsed.image.find((m) => m.id === 'rayu-img-zero')?.discountPercent).toBeUndefined()
+    expect(parsed.image.find((m) => m.id === 'rayu-img-bad')?.discountPercent).toBeUndefined()
+    expect(parsed.image.find((m) => m.id === 'vertex-byok')?.discountPercent).toBeUndefined()
+  })
 })
