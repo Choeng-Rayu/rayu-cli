@@ -33,6 +33,68 @@ test('Rayu-hosted sync retains server-declared capabilities and shared resolvers
   expect(config.providers.find(p => p.id === 'user-provider')?.defaultModel).toBe('user-model')
 })
 
+test('VS Code model catalogue and webview picker surface active discounts without touching BYOK', async () => {
+  const { readModelOptions } = await import('../src/vscode/host/models/modelConfig.js')
+  const { modelOptionView } = await import('../src/vscode/host/models/modelCatalogueView.js')
+  const { getProviderModelCatalogue } = await import('../src/utils/model/providerModelCatalogue.js')
+  const { ModelPickerList } = await import('../src/vscode/webview/components/ModelPickerList.js')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const React = await import('react')
+
+  const dir = mkdtempSync(join(tmpdir(), 'rayucode-discount-')); dirs.push(dir)
+  process.env.RAYU_CONFIG_DIR = dir; _resetRayuConfigCache()
+  upsertProvider({
+    id: 'user-byok',
+    kind: 'openai-compatible',
+    defaultModel: 'user-model',
+    modelDiscounts: { 'user-model': 50 },
+  })
+  const ent: RayuEntitlements = {
+    plan: { code: 'paid', name: 'Paid', priceCents: 1000, availability: 'active' },
+    maxDailyTurns: null,
+    features: {},
+    hostedModels: [
+      { code: 'sale-model', label: 'Sale Model', creditMultiplier: 0.8, discountPercent: 20 },
+      { code: 'free-model', label: 'Free Model', creditMultiplier: 0, discountPercent: 100 },
+      { code: 'zero-model', label: 'Zero Model', creditMultiplier: 1, discountPercent: 0 },
+    ],
+    allowedModels: [
+      { code: 'sale-model', label: 'Sale Model', creditMultiplier: 0.8, discountPercent: 20 },
+    ],
+  }
+  syncRayuHostedProvider(ent, { activate: true })
+
+  const engineOptions = readModelOptions()
+  const sale = modelOptionView(engineOptions.find(o => o.model === 'sale-model')!)
+  const free = modelOptionView(engineOptions.find(o => o.model === 'free-model')!)
+  const zero = modelOptionView(engineOptions.find(o => o.model === 'zero-model')!)
+  const byok = modelOptionView(engineOptions.find(o => o.providerId === 'user-byok')!)
+
+  expect(sale.discountPercent).toBe(20)
+  expect(free.discountPercent).toBe(100)
+  expect(zero.discountPercent).toBeUndefined()
+  expect(byok.discountPercent).toBeUndefined()
+
+  const projected = getProviderModelCatalogue()
+  expect(projected.find(o => o.model === 'sale-model')?.discountPercent).toBe(20)
+  expect(projected.find(o => o.model === 'free-model')?.discountPercent).toBe(100)
+  expect(projected.find(o => o.model === 'zero-model')?.discountPercent).toBeUndefined()
+  expect(projected.find(o => o.providerId === 'user-byok')?.discountPercent).toBeUndefined()
+
+  const html = renderToStaticMarkup(
+    React.createElement(ModelPickerList, {
+      catalogue: { options: [sale, free, zero, byok], loading: false, error: null },
+      current: null,
+      onChoose: () => {},
+      onRefresh: () => {},
+    }),
+  )
+  expect(html).toContain('· 20% off')
+  expect(html).toContain('· 100% off')
+  expect(html).not.toContain('· 0% off')
+  expect(html).not.toContain('· 50% off')
+})
+
 test('packaged login fetches Rayu-hosted models; catalogue refresh follows admin edits without leaking credentials', async () => {
   const { readFileSync } = await import('node:fs')
   const { resolve } = await import('node:path')

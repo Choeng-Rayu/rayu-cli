@@ -71,12 +71,15 @@ describe('rayu model access policy governance in CLI catalog & picker', () => {
       plan: { code: 'pro', name: 'Pro', priceCents: 2000, availability: 'active' },
       maxDailyTurns: null,
       features: {},
-      allowedModels: [{ code: 'deepseek-v4', label: 'DeepSeek V4', accessStatus: 'allowed' }],
+      allowedModels: [
+        { code: 'deepseek-v4', label: 'DeepSeek V4', creditMultiplier: 1, accessStatus: 'allowed' },
+      ],
       hostedModels: [
-        { code: 'deepseek-v4', label: 'DeepSeek V4', accessStatus: 'allowed' },
+        { code: 'deepseek-v4', label: 'DeepSeek V4', creditMultiplier: 1, accessStatus: 'allowed' },
         {
           code: 'uncensored-pro',
           label: 'Uncensored Pro',
+          creditMultiplier: 1,
           accessMode: 'restricted',
           accessStatus: 'policy_acceptance_required',
           requiresPolicy: true,
@@ -113,8 +116,12 @@ describe('rayu model access policy governance in CLI catalog & picker', () => {
         plan: { code: 'pro', name: 'Pro', priceCents: 2000, availability: 'active' },
         maxDailyTurns: null,
         features: {},
-        allowedModels: [{ code: 'deepseek-v4', label: 'DeepSeek V4', accessStatus: 'allowed' }],
-        hostedModels: [{ code: 'deepseek-v4', label: 'DeepSeek V4', accessStatus: 'allowed' }],
+        allowedModels: [
+          { code: 'deepseek-v4', label: 'DeepSeek V4', creditMultiplier: 1, accessStatus: 'allowed' },
+        ],
+        hostedModels: [
+          { code: 'deepseek-v4', label: 'DeepSeek V4', creditMultiplier: 1, accessStatus: 'allowed' },
+        ],
       },
       { activate: true },
     )
@@ -137,7 +144,7 @@ describe('rayu model access policy governance in CLI catalog & picker', () => {
     const msg = getAssistantMessageFromError(err, 'uncensored-pro')
     const content = Array.isArray(msg.message.content)
       ? msg.message.content
-          .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
+          .filter((b) => b.type === 'text')
           .map((b) => b.text)
           .join('')
       : String(msg.message.content)
@@ -163,7 +170,7 @@ describe('rayu model access policy governance in CLI catalog & picker', () => {
     const rayuCodeMsg = getAssistantMessageFromError(rayuCodeErr, 'uncensored-pro')
     const rayuCodeContent = Array.isArray(rayuCodeMsg.message.content)
       ? rayuCodeMsg.message.content
-          .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
+          .filter((b) => b.type === 'text')
           .map((b) => b.text)
           .join('')
       : String(rayuCodeMsg.message.content)
@@ -192,8 +199,12 @@ describe('rayu model access policy governance in CLI catalog & picker', () => {
         plan: { code: 'pro', name: 'Pro', priceCents: 2000, availability: 'active' },
         maxDailyTurns: null,
         features: {},
-        allowedModels: [{ code: 'deepseek-v4', label: 'DeepSeek V4', accessStatus: 'allowed' }],
-        hostedModels: [{ code: 'deepseek-v4', label: 'DeepSeek V4', accessStatus: 'allowed' }],
+        allowedModels: [
+          { code: 'deepseek-v4', label: 'DeepSeek V4', creditMultiplier: 1, accessStatus: 'allowed' },
+        ],
+        hostedModels: [
+          { code: 'deepseek-v4', label: 'DeepSeek V4', creditMultiplier: 1, accessStatus: 'allowed' },
+        ],
       },
       { activate: true },
     )
@@ -215,7 +226,7 @@ describe('rayu model access policy governance in CLI catalog & picker', () => {
     const msg = getAssistantMessageFromError(permErr, 'deepseek-4.1-flash-1017-special')
     const content = Array.isArray(msg.message.content)
       ? msg.message.content
-          .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
+          .filter((b) => b.type === 'text')
           .map((b) => b.text)
           .join('')
       : String(msg.message.content)
@@ -225,5 +236,69 @@ describe('rayu model access policy governance in CLI catalog & picker', () => {
     expect(content.toLowerCase()).not.toContain('/plans')
     expect(isLockedModelAccessStatus('permission_required')).toBe(true)
     expect(isLockedModelAccessStatus('denied')).toBe(true)
+  })
+
+  test('describeModelChoice and formatLockedModelNotice keep discount, policy, and recording labels together and stay silent when recordPrompts is missing or false', () => {
+    syncRayuHostedProvider({
+      plan: { code: 'pro', name: 'Pro', priceCents: 2000, availability: 'active' },
+      maxDailyTurns: null,
+      features: {},
+      allowedModels: [
+        { code: 'deepseek-v4', label: 'DeepSeek V4', creditMultiplier: 1, accessStatus: 'allowed' },
+      ],
+      hostedModels: [
+        {
+          code: 'promo-audited',
+          label: 'Promo Audited',
+          creditMultiplier: 0.8,
+          discountPercent: 20,
+          accessMode: 'restricted',
+          accessStatus: 'policy_acceptance_required',
+          requiresPolicy: true,
+          recordPrompts: true,
+          requestUrl: 'https://rayucode.com/dashboard/models/request/promo-audited',
+        },
+        {
+          code: 'promo-private-false',
+          label: 'Promo Private False',
+          creditMultiplier: 0.8,
+          discountPercent: 20,
+          accessMode: 'restricted',
+          accessStatus: 'policy_acceptance_required',
+          requiresPolicy: true,
+          recordPrompts: false,
+          requestUrl: 'https://rayucode.com/dashboard/models/request/promo-private-false',
+        },
+        {
+          code: 'promo-private-missing',
+          label: 'Promo Private Missing',
+          creditMultiplier: 0.8,
+          discountPercent: 20,
+          accessMode: 'restricted',
+          accessStatus: 'policy_acceptance_required',
+          requiresPolicy: true,
+          requestUrl: 'https://rayucode.com/dashboard/models/request/promo-private-missing',
+        },
+      ],
+    })
+
+    const options = getAllProviderModelOptions()
+    const recorded = options.find((o) => o.model === 'promo-audited')!
+    const unrecordedFalse = options.find((o) => o.model === 'promo-private-false')!
+    const unrecordedMissing = options.find((o) => o.model === 'promo-private-missing')!
+
+    const recordedDesc = describeModelChoice(recorded)
+    expect(recordedDesc).toContain('20% off')
+    expect(recordedDesc).toContain('[Accept Policy]')
+    expect(recordedDesc).toContain('[Prompts Recorded]')
+    expect(formatLockedModelNotice(recorded)).toContain('recorded')
+
+    for (const choice of [unrecordedFalse, unrecordedMissing]) {
+      const desc = describeModelChoice(choice)
+      expect(desc).toContain('20% off')
+      expect(desc).toContain('[Accept Policy]')
+      expect(desc).not.toContain('[Prompts Recorded]')
+      expect(formatLockedModelNotice(choice).toLowerCase()).not.toContain('recorded')
+    }
   })
 })

@@ -1528,6 +1528,8 @@ export interface ModelOptionView {
   providerId?: string
   model?: string
   contextWindow?: number
+  /** Active integer discount percentage (1..100) for Rayu-hosted models only. */
+  discountPercent?: number
   supportsThinking?: boolean
   supportsImage?: boolean
   supportsTools?: boolean

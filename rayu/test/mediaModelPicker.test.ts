@@ -321,4 +321,25 @@ describe('loadMediaModelPicker (the on-open live fetch)', () => {
     expect(options).toEqual([])
     expect(notice).toMatch(/\/login/)
   })
+
+  test('displays discount badges in terminal detail and passes discountPercent once to editor options', () => {
+    const saleImage: MediaModelEntry = { ...WAN_IMAGE, discountPercent: 20 }
+    const freeVideo: MediaModelEntry = { ...WAN_VIDEO, discountPercent: 100 }
+    const zeroImage: MediaModelEntry = { ...WAN_IMAGE, id: 'zero', discountPercent: 0 }
+    const byokImage: MediaModelEntry = { ...IMAGEN, discountPercent: 30 }
+
+    expect(describeMediaModel(saleImage)).toBe('Wan 2.7 Image · Rayu-hosted · generate, edit · 20% off')
+    expect(describeMediaModel(freeVideo)).toBe('Wan 3.0 Video 480P · Rayu-hosted · text2video · 100% off')
+    expect(describeMediaModel(zeroImage)).toBe('Wan 2.7 Image · Rayu-hosted · generate, edit')
+    expect(describeMediaModel(byokImage)).not.toContain('% off')
+
+    const imageRows = mediaModelPickerOptions(catalogOf([saleImage, zeroImage]), 'image')
+    expect(imageRows[0]).toMatchObject({ value: saleImage.id, discountPercent: 20 })
+    expect(imageRows[0]?.description).not.toContain('20% off')
+    expect(imageRows[1]?.discountPercent).toBeUndefined()
+
+    const videoRows = mediaModelPickerOptions(catalogOf([], [freeVideo]), 'video')
+    expect(videoRows[0]).toMatchObject({ value: freeVideo.id, discountPercent: 100 })
+    expect(videoRows[0]?.description).not.toContain('100% off')
+  })
 })
