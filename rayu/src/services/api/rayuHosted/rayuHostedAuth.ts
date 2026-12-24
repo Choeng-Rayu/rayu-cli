@@ -71,10 +71,10 @@ export function makeRayuHostedFetch(): typeof fetch {
       (init?.method ?? 'GET').toUpperCase() === 'POST' &&
       (url.includes('/chat/completions') || url.includes('/v1/messages'))
     ) {
-      const { hasHostedModelAccess, hostedModelUpgradeMessage } = await import(
+      const { revalidateHostedModelAccess, hostedModelUpgradeMessage } = await import(
         '../../rayuAuth/rayuEntitlements.js'
       )
-      if (!hasHostedModelAccess()) {
+      if (!(await revalidateHostedModelAccess())) {
         const message = hostedModelUpgradeMessage()
         // 403 (not retried by the OpenAI adapter); message surfaces to the user.
         return new Response(

@@ -178,3 +178,65 @@ describe('makeRayuHostedFetch 401 recovery', () => {
     expect(auth.hasRayuSession()).toBe(true)
   })
 })
+
+describe('makeRayuHostedFetch stale negative revalidation', () => {
+  test('revalidates stale empty Free cache before returning local 403', async () => {
+    const auth = await import('../src/services/rayuAuth/rayuSession.ts')
+    const ents = await import('../src/services/rayuAuth/rayuEntitlements.ts')
+    const { makeRayuHostedFetch } = await import(
+      '../src/services/api/rayuHosted/rayuHostedAuth.ts'
+    )
+    auth.writeRayuSession(session)
+
+    const empty = {
+      plan: { code: 'free', name: 'Free', priceCents: 0, availability: 'active' },
+      maxDailyTurns: null,
+      features: {},
+      allowedModels: [],
+      hostedModels: [{ code: 'addon-model', label: 'Addon', creditMultiplier: 1 }],
+      topupBalance: 0,
+      userId: session.user.id,
+    }
+    const unlocked = {
+      ...empty,
+      allowedModels: [{ code: 'addon-model', label: 'Addon', creditMultiplier: 1, accessStatus: 'allowed' }],
+    }
+    const stub = (payload: unknown) => {
+      const counts = { entitlements: 0, gateway: 0 }
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        if (String(input).endsWith('/me/entitlements')) {
+          counts.entitlements += 1
+          return new Response(JSON.stringify(payload), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        counts.gateway += 1
+        return new Response('ok', { status: 200 })
+      }) as typeof fetch
+      return counts
+    }
+    const post = () =>
+      makeRayuHostedFetch()(gatewayUrl(), {
+        method: 'POST',
+        body: JSON.stringify({ model: 'addon-model' }),
+      })
+
+    try {
+      ents._resetRayuEntitlementsForTesting()
+      ents._setRayuEntitlementsForTesting(empty as never)
+      const unlockedCounts = stub(unlocked)
+      expect((await post()).status).toBe(200)
+      expect(unlockedCounts).toEqual({ entitlements: 1, gateway: 1 })
+
+      ents._resetRayuEntitlementsForTesting()
+      ents._setRayuEntitlementsForTesting(empty as never)
+      const deniedCounts = stub(empty)
+      expect((await post()).status).toBe(403)
+      expect((await post()).status).toBe(403)
+      expect(deniedCounts).toEqual({ entitlements: 1, gateway: 0 })
+    } finally {
+      ents._resetRayuEntitlementsForTesting()
+    }
+  })
+})

@@ -185,13 +185,20 @@ function SetModelAndClose({
         const picker = require('../../components/SearchableModelPicker.js') as typeof import('../../components/SearchableModelPicker.js');
         /* eslint-enable @typescript-eslint/no-require-imports */
         const normalized = model.trim().replace(/^rayu:/i, '');
-        const lockedChoice = rayuCfg
-          .getAllProviderModelOptions()
-          .find(
-            (opt) =>
-              (opt.model === normalized || opt.model === model.trim()) &&
-              picker.isLockedModelAccessStatus(opt.accessStatus),
-          );
+        const findLockedChoice = () =>
+          rayuCfg
+            .getAllProviderModelOptions()
+            .find(
+              (opt) =>
+                (opt.model === normalized || opt.model === model.trim()) &&
+                picker.isLockedModelAccessStatus(opt.accessStatus),
+            );
+        let lockedChoice = findLockedChoice();
+        if (lockedChoice) {
+          const { refreshModelPickerCatalog } = await import('../../utils/model/refreshModelPickerCatalog.js');
+          await refreshModelPickerCatalog().catch(() => {});
+          lockedChoice = findLockedChoice();
+        }
         if (lockedChoice) {
           onDone(picker.formatLockedModelNotice(lockedChoice), {
             display: 'system',

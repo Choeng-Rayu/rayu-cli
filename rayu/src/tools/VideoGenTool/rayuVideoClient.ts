@@ -27,7 +27,7 @@
 // target the operator did not configure. A provider-returned URL is likewise
 // downloaded with `redirect:'error'` (no off-host hops), https-only, a
 // timeout, and a size cap.
-import { hasHostedModelAccess, hostedModelUpgradeMessage } from '../../services/rayuAuth/rayuEntitlements.js'
+import { revalidateHostedModelAccess, hostedModelUpgradeMessage } from '../../services/rayuAuth/rayuEntitlements.js'
 import { getRayuGatewayCredential } from '../../services/rayuAuth/rayuApiKeyAuth.js'
 import { getSecureRayuGatewayBaseUrl } from '../../services/rayuAuth/rayuSession.js'
 import { recordRayuCharge, startRayuCharge } from '../../services/rayuAuth/rayuTurnCredits.js'
@@ -245,7 +245,7 @@ export async function generateRayuVideo(opts: {
   // Same client-side courtesy gate as the chat path: a user with no hosted
   // access gets the upgrade message instead of a raw gateway 403. The gateway
   // remains the authoritative gate.
-  if (!hasHostedModelAccess()) {
+  if (!(await revalidateHostedModelAccess())) {
     throw new Error(hostedModelUpgradeMessage())
   }
 

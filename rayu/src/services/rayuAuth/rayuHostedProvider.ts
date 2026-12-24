@@ -148,7 +148,7 @@ export async function refreshHostedCatalog(): Promise<boolean> {
   try {
     const before = hostedModelSignature()
     const { refreshRayuEntitlements } = await import('./rayuEntitlements.js')
-    await refreshRayuEntitlements()
+    await refreshRayuEntitlements({ force: true })
     return hostedModelSignature() !== before
   } catch {
     return false
