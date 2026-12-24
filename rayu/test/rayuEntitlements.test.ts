@@ -359,3 +359,148 @@ describe('hosted model entitlement', () => {
     ])
   })
 })
+
+describe('dynamic add-on refresh, race safety, and bounded revalidation', () => {
+  const origFetch = globalThis.fetch
+  let savedAuthDir: string | undefined
+
+  const addonModel = (code: string, accessStatus: string) => ({
+    code,
+    label: code,
+    creditMultiplier: 1,
+    accessStatus,
+  })
+  const freeEnt = (
+    allowedModels: ReturnType<typeof addonModel>[],
+    hostedModels = [addonModel('addon-model', allowedModels.length ? 'allowed' : 'request_required')],
+  ) => ({
+    plan: { code: 'free', name: 'Free', priceCents: 0, availability: 'active' },
+    maxDailyTurns: null,
+    features: {},
+    allowedModels,
+    hostedModels,
+    topupBalance: 0,
+  })
+  const jsonRes = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    })
+
+  beforeEach(async () => {
+    savedAuthDir = process.env.RAYU_AUTH_CONFIG_DIR
+    process.env.USE_RAYU_OAUTH = 'true'
+    process.env.RAYU_AUTH_CONFIG_DIR = dir
+    const sess = await import('../src/services/rayuAuth/rayuSession.ts')
+    sess.writeRayuSession({
+      accessToken: 'at-1',
+      refreshToken: 'rt-1',
+      expiresAt: Date.now() + 3600_000,
+      user: { id: 1, email: 'u1@b.c', displayName: null, avatarUrl: null, role: 'user' },
+    })
+  })
+
+  afterEach(async () => {
+    globalThis.fetch = origFetch
+    if (savedAuthDir === undefined) delete process.env.RAYU_AUTH_CONFIG_DIR
+    else process.env.RAYU_AUTH_CONFIG_DIR = savedAuthDir
+    const { invalidateRayuConfigCache } = await import('../src/utils/rayuConfig.ts')
+    invalidateRayuConfigCache()
+  })
+
+  test('refreshHostedCatalog beats a stale pre-purchase in-flight refresh without changing activeProvider', async () => {
+    const m = await import('../src/services/rayuAuth/rayuEntitlements.ts')
+    const { refreshHostedCatalog, syncRayuHostedProvider } = await import(
+      '../src/services/rayuAuth/rayuHostedProvider.ts'
+    )
+    const { getAllProviderModelOptions, invalidateRayuConfigCache, loadRayuConfig, upsertProvider } =
+      await import('../src/utils/rayuConfig.ts')
+
+    invalidateRayuConfigCache()
+    upsertProvider(
+      { id: 'custom-byok', kind: 'openai-compatible', baseURL: 'https://example.test/v1', models: ['m1'] },
+      true,
+    )
+    const stale = freeEnt([])
+    const unlocked = freeEnt([addonModel('addon-model', 'allowed')])
+    m._setRayuEntitlementsForTesting({ ...stale, userId: 1 } as never)
+    syncRayuHostedProvider(stale as never)
+
+    let resolveStale!: (res: Response) => void
+    let calls = 0
+    globalThis.fetch = (async () =>
+      ++calls === 1 ? new Promise<Response>((r) => { resolveStale = r }) : jsonRes(unlocked)) as unknown as typeof fetch
+
+    const prePurchase = m.refreshRayuEntitlements()
+    try {
+      expect(await refreshHostedCatalog()).toBe(true)
+      expect(calls).toBe(2)
+    } finally {
+      resolveStale?.(jsonRes(stale))
+      await prePurchase
+    }
+
+    expect(m.hasHostedModelAccess()).toBe(true)
+    expect(m.isHostedModelEntitled('addon-model')).toBe(true)
+    expect(getAllProviderModelOptions().find((o) => o.model === 'addon-model')?.accessStatus).toBeUndefined()
+    expect(loadRayuConfig().activeProvider).toBe('custom-byok')
+  })
+
+  test('revalidateHostedModelAccess coalesces, bounds genuine denial, keeps failures denied, and unlocks after purchase', async () => {
+    const m = await import('../src/services/rayuAuth/rayuEntitlements.ts')
+    const empty = freeEnt([])
+    const unlocked = freeEnt([addonModel('addon-model', 'allowed')])
+
+    m._setRayuEntitlementsForTesting({ ...empty, userId: 1 } as never)
+    let calls = 0
+    globalThis.fetch = (async () => {
+      calls += 1
+      await new Promise((r) => setTimeout(r, 10))
+      return jsonRes(empty)
+    }) as unknown as typeof fetch
+
+    expect(await Promise.all([
+      m.revalidateHostedModelAccess(),
+      m.revalidateHostedModelAccess(),
+      m.revalidateHostedModelAccess(),
+    ])).toEqual([false, false, false])
+    expect(calls).toBe(1)
+    expect(await m.revalidateHostedModelAccess()).toBe(false)
+    expect(calls).toBe(1)
+
+    m._resetRayuEntitlementsForTesting()
+    m._setRayuEntitlementsForTesting({ ...empty, userId: 1 } as never)
+    globalThis.fetch = (async () => new Response('down', { status: 503 })) as unknown as typeof fetch
+    expect(await m.revalidateHostedModelAccess()).toBe(false)
+
+    m._resetRayuEntitlementsForTesting()
+    m._setRayuEntitlementsForTesting({ ...empty, userId: 1 } as never)
+    globalThis.fetch = (async () => jsonRes(unlocked)) as unknown as typeof fetch
+    expect(await m.revalidateHostedModelAccess()).toBe(true)
+    expect(m.isHostedModelEntitled('addon-model')).toBe(true)
+  })
+
+  test('in-flight refresh for previous user cannot commit after logout or account switch', async () => {
+    const sess = await import('../src/services/rayuAuth/rayuSession.ts')
+    const m = await import('../src/services/rayuAuth/rayuEntitlements.ts')
+
+    let resolveUser1!: (res: Response) => void
+    globalThis.fetch = (async () =>
+      new Promise<Response>((r) => { resolveUser1 = r })) as unknown as typeof fetch
+
+    const user1Refresh = m.refreshRayuEntitlements()
+    await new Promise((r) => setTimeout(r, 10))
+
+    m.clearRayuEntitlements()
+    sess.writeRayuSession({
+      accessToken: 'at-2',
+      refreshToken: 'rt-2',
+      expiresAt: Date.now() + 3600_000,
+      user: { id: 2, email: 'u2@b.c', displayName: null, avatarUrl: null, role: 'user' },
+    })
+
+    resolveUser1(jsonRes(freeEnt([addonModel('user1-addon', 'allowed')])))
+    await user1Refresh
+    expect(m.getCachedEntitlements()).toBeNull()
+  })
+})

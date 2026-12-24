@@ -82,6 +82,17 @@ export interface RayuCreditStatus {
     /** Requests/minute ceiling; null or 0 = uncapped. */
     rateLimitRpm: number | null
   } | null
+  addonPools?: Array<{
+    subscriptionId: number
+    slotKey: string
+    plan: string
+    planName: string
+    creditsPerPeriod: number | null
+    usedCredits: number
+    remainingCredits: number | null
+    periodEnd: string | null
+    termEnd?: string | null
+  }>
 }
 
 /**
@@ -352,7 +363,17 @@ export type RayuApiKeyValidation =
 export function hasSpendableCredits(c: RayuCreditStatus): boolean {
   if (c.remainingCredits == null) return true
   if (c.remainingCredits > 0) return true
-  return (c.topupBalance ?? 0) > 0
+  if ((c.topupBalance ?? 0) > 0) return true
+  return (
+    Array.isArray(c.addonPools) &&
+    c.addonPools.some(
+      (pool) =>
+        pool != null &&
+        typeof pool.remainingCredits === 'number' &&
+        Number.isFinite(pool.remainingCredits) &&
+        pool.remainingCredits > 0,
+    )
+  )
 }
 
 /**
