@@ -144,19 +144,34 @@ export interface RayuEntitlements {
 
 const FILE = 'rayu-entitlements.json'
 const REFRESH_COOLDOWN_MS = 30_000
+const NEGATIVE_REVALIDATE_COOLDOWN_MS = 5_000
+const NEGATIVE_REVALIDATE_TIMEOUT_MS = 5_000
+
+interface InFlightRefresh {
+  promise: Promise<RayuEntitlements | null>
+  epoch: number
+  userId: number | null
+}
 
 let cache: RayuEntitlements | null = null
 let loadedFromDisk = false
 /**
- * The in-flight refresh, if any — a PROMISE, not a flag, so a caller that
- * arrives mid-fetch WAITS for it instead of being handed the stale cache.
- * Otherwise a background fetch that STARTED BEFORE a top-up landed could
- * complete AFTER it, and an awaited post-purchase refresh would silently
- * return the pre-purchase cache — the exact staleness the /topup refresh
- * exists to prevent.
+ * Active refresh metadata. Normal callers share the in-flight request for the
+ * same session epoch/user; `{ force: true }` callers start a fresh request with
+ * a higher `seq` so a pre-purchase in-flight response can never win.
  */
-let fetching: Promise<RayuEntitlements | null> | null = null
+let inFlight: InFlightRefresh | null = null
+let negativeRevalidation: {
+  promise: Promise<RayuEntitlements | null>
+  epoch: number
+  userId: number | null
+} | null = null
 let lastAttempt = 0
+let lastAttemptUserId: number | null = null
+let lastNegativeRevalidateAttempt = 0
+let lastNegativeRevalidateUserId: number | null = null
+let sessionEpoch = 0
+let latestRefreshSeq = 0
 
 function entitlementsPath(): string {
   return join(getRayuAuthConfigDir(), FILE)
@@ -164,6 +179,12 @@ function entitlementsPath(): string {
 
 function currentUserId(): number | null {
   return readRayuSession()?.user?.id ?? null
+}
+
+function evictMismatchedCache(uid: number | null): void {
+  if (cache && cache.userId != null && uid != null && uid !== cache.userId) {
+    cache = null
+  }
 }
 
 function loadFromDiskOnce(): void {
@@ -261,23 +282,21 @@ export function getCachedEntitlements(): RayuEntitlements | null {
   loadFromDiskOnce()
 
   // Never trust a cache that was minted for a different signed-in user.
-  if (cache && cache.userId != null) {
-    const uid = currentUserId()
-    if (uid != null && uid !== cache.userId) {
-      cache = null
-    }
-  }
+  const uid = currentUserId()
+  evictMismatchedCache(uid)
 
   // Kick a rate-limited background refresh whenever the cooldown has elapsed —
   // NOT only when the cache is empty. Otherwise a cache minted while the user
   // was on Free (and persisted to disk) would never refresh after they upgrade,
   // leaving paid features (e.g. telegram) hidden until the cache is cleared.
-  // The cooldown + `fetching` guard keep this from storming the backend.
+  // The cooldown + `inFlight` guard keep this from storming the backend.
+  const activeForUser =
+    inFlight !== null && inFlight.epoch === sessionEpoch && inFlight.userId === uid
   if (
     isUseRayuOAuthEnabled() &&
     hasRayuSession() &&
-    !fetching &&
-    Date.now() - lastAttempt > REFRESH_COOLDOWN_MS
+    !activeForUser &&
+    (uid !== lastAttemptUserId || Date.now() - lastAttempt > REFRESH_COOLDOWN_MS)
   ) {
     void refreshRayuEntitlements()
   }
@@ -286,26 +305,55 @@ export function getCachedEntitlements(): RayuEntitlements | null {
 
 /**
  * Fetch entitlements from the backend and update the cache. Never throws.
- * Rate-limited via a cooldown so repeated sync calls (menu re-renders) cannot
- * storm the backend when it is unreachable.
+ * Pass `{ force: true }` when a caller needs post-purchase/post-change state
+ * that must not reuse or lose to an older in-flight refresh.
  */
-export async function refreshRayuEntitlements(): Promise<RayuEntitlements | null> {
+export async function refreshRayuEntitlements(opts?: {
+  force?: boolean
+  timeoutMs?: number
+}): Promise<RayuEntitlements | null> {
   if (!isUseRayuOAuthEnabled() || !hasRayuSession()) return null
-  // Share the in-flight request rather than stacking another — and AWAIT it,
-  // so a caller that needs fresh data (e.g. /topup right after a payment)
-  // actually gets it instead of the stale cache.
-  if (fetching) return fetching
+  const requestEpoch = sessionEpoch
+  const requestUserId = currentUserId()
+  evictMismatchedCache(requestUserId)
+  const force = opts?.force === true
+  if (
+    !force &&
+    inFlight !== null &&
+    inFlight.epoch === requestEpoch &&
+    inFlight.userId === requestUserId
+  ) {
+    return inFlight.promise
+  }
+  const seq = ++latestRefreshSeq
   lastAttempt = Date.now()
+  lastAttemptUserId = requestUserId
+  let entry!: InFlightRefresh
+  const isStaleSession = () =>
+    requestEpoch !== sessionEpoch ||
+    !hasRayuSession() ||
+    currentUserId() !== requestUserId
   const run = (async (): Promise<RayuEntitlements | null> => {
     try {
       const token = await getValidRayuAccessToken()
+      if (isStaleSession()) return null
+      if (seq < latestRefreshSeq) return cache
       if (!token) return cache
       const res = await (globalThis.fetch as typeof fetch)(
         `${getRayuApiBaseUrl()}/me/entitlements`,
-        { headers: { Authorization: `Bearer ${token}` } },
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          ...(opts?.timeoutMs && opts.timeoutMs > 0
+            ? { signal: AbortSignal.timeout(opts.timeoutMs) }
+            : {}),
+        },
       )
+      if (isStaleSession()) return null
+      if (seq < latestRefreshSeq) return cache
       if (!res.ok) return cache
       const parsed: unknown = await res.json()
+      if (isStaleSession()) return null
+      if (seq < latestRefreshSeq) return cache
       // Only a recognisable entitlements body may replace the cache. Anything else
       // (proxy JSON page, enveloped/partial shape) leaves the LAST GOOD cache in
       // place and is neither persisted nor fed to syncRayuHostedProvider — see
@@ -314,8 +362,9 @@ export async function refreshRayuEntitlements(): Promise<RayuEntitlements | null
         return cache
       }
       const data = parsed
-      // Bind to the current session user so the file can't be reused by another.
-      data.userId = currentUserId()
+      // Bind to the session user that initiated this fetch so a late response
+      // can never be stamped onto a different signed-in account.
+      data.userId = requestUserId
       cache = data
       loadedFromDisk = true
       persist(data)
@@ -324,22 +373,29 @@ export async function refreshRayuEntitlements(): Promise<RayuEntitlements | null
       syncRayuHostedProvider(data)
       return data
     } catch {
-      return cache
+      return isStaleSession() ? null : cache
     }
   })()
-  fetching = run
+  entry = { promise: run, epoch: requestEpoch, userId: requestUserId }
+  inFlight = entry
   try {
     return await run
   } finally {
-    if (fetching === run) fetching = null
+    if (inFlight === entry) inFlight = null
   }
 }
 
 /** Forget cached entitlements (call on logout). */
 export function clearRayuEntitlements(): void {
+  sessionEpoch += 1
   cache = null
   loadedFromDisk = true
+  inFlight = null
+  negativeRevalidation = null
   lastAttempt = 0
+  lastAttemptUserId = null
+  lastNegativeRevalidateAttempt = 0
+  lastNegativeRevalidateUserId = null
   persist(null)
   // Drop the rayu-hosted provider so a logged-out user has no hosted models.
   syncRayuHostedProvider(null)
@@ -455,6 +511,52 @@ export function hasHostedModelAccess(): boolean {
 }
 
 /**
+ * Check hosted model access, revalidating once against `/me/entitlements` when
+ * the cached state is an explicit negative. Coalesced across concurrent
+ * callers and bounded by timeout + per-user cooldown so genuine Free users do
+ * not storm the backend, and never grants access locally on failure.
+ */
+export async function revalidateHostedModelAccess(): Promise<boolean> {
+  if (hasHostedModelAccess()) return true
+  if (!isUseRayuOAuthEnabled() || !hasRayuSession()) return false
+
+  const uid = currentUserId()
+  if (
+    negativeRevalidation !== null &&
+    negativeRevalidation.epoch === sessionEpoch &&
+    negativeRevalidation.userId === uid
+  ) {
+    await negativeRevalidation.promise
+    return hasHostedModelAccess()
+  }
+
+  const now = Date.now()
+  if (
+    lastNegativeRevalidateUserId === uid &&
+    lastNegativeRevalidateAttempt > 0 &&
+    now - lastNegativeRevalidateAttempt < NEGATIVE_REVALIDATE_COOLDOWN_MS
+  ) {
+    return hasHostedModelAccess()
+  }
+
+  const epoch = sessionEpoch
+  lastNegativeRevalidateAttempt = now
+  lastNegativeRevalidateUserId = uid
+  const promise = refreshRayuEntitlements({
+    force: true,
+    timeoutMs: NEGATIVE_REVALIDATE_TIMEOUT_MS,
+  })
+  const entry = { promise, epoch, userId: uid }
+  negativeRevalidation = entry
+  try {
+    await promise
+  } finally {
+    if (negativeRevalidation === entry) negativeRevalidation = null
+  }
+  return hasHostedModelAccess()
+}
+
+/**
  * Friendly message shown to a Free user who tries to USE a hosted model,
  * including the upgrade link. Self-contained (no plan-catalog import).
  */
@@ -473,8 +575,14 @@ export function _setRayuEntitlementsForTesting(
 }
 
 export function _resetRayuEntitlementsForTesting(): void {
+  sessionEpoch += 1
   cache = null
   loadedFromDisk = false
-  fetching = null
+  inFlight = null
+  negativeRevalidation = null
   lastAttempt = 0
+  lastAttemptUserId = null
+  lastNegativeRevalidateAttempt = 0
+  lastNegativeRevalidateUserId = null
+  latestRefreshSeq = 0
 }

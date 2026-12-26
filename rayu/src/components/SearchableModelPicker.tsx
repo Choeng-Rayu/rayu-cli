@@ -233,7 +233,13 @@ export function SearchableModelPicker({
     // it returns false immediately.
     void refreshModelPickerCatalog().then(changed => {
       if (alive && changed) {
-        setAll(getAllProviderModelOptions())
+        const updated = getAllProviderModelOptions()
+        setAll(updated)
+        setLockedChoice(prev => {
+          if (!prev) return null
+          const next = updated.find(o => o.value === prev.value)
+          return next && isLockedModelAccessStatus(next.accessStatus) ? next : null
+        })
       }
     })
     return () => {

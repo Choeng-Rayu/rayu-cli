@@ -467,6 +467,59 @@ describe('validateRayuApiKey', () => {
     ).toBe(true)
   })
 
+  test('hasSpendableCredits and validateRayuApiKey honor positive finite addonPools[].remainingCredits when base is 0', async () => {
+    const { hasSpendableCredits, validateRayuApiKey } = await credits()
+    const pool = (remainingCredits: unknown) => ({
+      subscriptionId: 1,
+      slotKey: 'addon:1',
+      plan: 'addon-pro',
+      planName: 'Addon Pro',
+      creditsPerPeriod: 100,
+      usedCredits: 0,
+      remainingCredits,
+      periodEnd: null,
+    })
+
+    // Non-positive, null, non-finite, empty, or absent pools stay no-credit.
+    for (const addonPools of [
+      undefined,
+      [],
+      [pool(0)],
+      [pool(-5)],
+      [pool(null)],
+      [pool(Number.NaN)],
+      [pool(Number.POSITIVE_INFINITY)],
+      [pool('10')],
+    ]) {
+      expect(
+        hasSpendableCredits(
+          creditsBody({
+            remainingCredits: 0,
+            topupBalance: 0,
+            ...(addonPools === undefined ? {} : { addonPools }),
+          }) as never,
+        ),
+      ).toBe(false)
+    }
+
+    // Positive finite pool unlocks even when base remainingCredits and topupBalance are 0.
+    const bodyWithAddon = creditsBody({
+      remainingCredits: 0,
+      topupBalance: 0,
+      addonPools: [pool(0), pool(12.5)],
+    })
+    expect(hasSpendableCredits(bodyWithAddon as never)).toBe(true)
+    stubFetch(200, bodyWithAddon)
+    expect((await validateRayuApiKey(KEY)).status).toBe('valid')
+
+    // Genuine empty pool stays no-credit on validateRayuApiKey.
+    stubFetch(
+      200,
+      creditsBody({ remainingCredits: 0, topupBalance: 0, addonPools: [pool(0)] }),
+    )
+    expect((await validateRayuApiKey(KEY)).status).toBe('no-credit')
+  })
+
   test('every non-valid outcome has a distinct user-facing message', async () => {
     const { rayuApiKeyValidationMessage } = await credits()
     expect(rayuApiKeyValidationMessage({ status: 'valid' } as never)).toBeNull()

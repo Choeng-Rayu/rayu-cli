@@ -25,7 +25,7 @@
 // size cap.
 import { detectImageFormatFromBuffer } from '../../utils/imageResizer.js'
 import { creditsFromRayuBody } from '../../utils/rayuRequestCharge.js'
-import { hasHostedModelAccess, hostedModelUpgradeMessage } from '../../services/rayuAuth/rayuEntitlements.js'
+import { revalidateHostedModelAccess, hostedModelUpgradeMessage } from '../../services/rayuAuth/rayuEntitlements.js'
 import { getRayuGatewayCredential } from '../../services/rayuAuth/rayuApiKeyAuth.js'
 import { getSecureRayuGatewayBaseUrl } from '../../services/rayuAuth/rayuSession.js'
 import { recordRayuCharge, startRayuCharge } from '../../services/rayuAuth/rayuTurnCredits.js'
@@ -180,7 +180,7 @@ export async function generateRayuImage(opts: {
   // Same client-side courtesy gate as the chat path: a user with no hosted
   // access gets the upgrade message instead of a raw gateway 403. The gateway
   // remains the authoritative gate.
-  if (!hasHostedModelAccess()) {
+  if (!(await revalidateHostedModelAccess())) {
     throw new Error(hostedModelUpgradeMessage())
   }
 
